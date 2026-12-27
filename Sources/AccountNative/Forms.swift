@@ -4,96 +4,213 @@ import ImageIO
 
 struct SheetFrame<Content: View>: View {
     let title: String
+    var icon: String = "lock.shield.fill"
+    var subtitle: String? = nil
     @ViewBuilder let content: Content
     @Environment(\.dismiss) var dismiss
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(title).font(.title2.bold())
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Theme.accent.opacity(0.14))
+                        .frame(width: 36, height: 36)
+                    Image(systemName: icon)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.title3.bold())
+                    if let subtitle {
+                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IconActionButtonStyle())
                 .keyboardShortcut(.cancelAction)
             }
-            .padding(.horizontal, 28).padding(.top, 24).padding(.bottom, 14)
+            .padding(.horizontal, 26)
+            .padding(.vertical, 18)
+            .background(Theme.surfaceSubtle)
+
             Divider()
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) { content }
-                    .padding(28)
+                    .padding(26)
             }
             .scrollIndicators(.automatic)
+            .background(Theme.canvas)
         }
-        .frame(width: 560)
+        .frame(width: 580)
         .frame(maxHeight: 680)
     }
 }
+
 struct CreateView: View {
     @EnvironmentObject var model: AppModel
     @State var name = "个人"
     @State var password = ""
     @State var confirm = ""
-    var nameTaken: Bool { model.aliases.values.contains { $0.caseInsensitiveCompare(name.trimmingCharacters(in:.whitespaces)) == .orderedSame } }
+    var nameTaken: Bool { model.aliases.values.contains { $0.caseInsensitiveCompare(name.trimmingCharacters(in: .whitespaces)) == .orderedSame } }
+
     var body: some View {
-        SheetFrame(title:"新建独立密码库") {
-            Text("为这个身份设置独立主密码。密码丢失后无法通过服务器找回。").foregroundStyle(.secondary)
-            Form { TextField("身份名称",text:$name); PeekSecureField(title:"主密码（至少 8 位，含字母和数字）",text:$password); PeekSecureField(title:"确认主密码",text:$confirm) }.textFieldStyle(.roundedBorder)
-            if nameTaken { Label("已存在同名密码库，请换一个名称。",systemImage:"exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange) }
-            Label("Argon2id · AES-256-GCM · 本机保存",systemImage:"lock.shield").font(.caption).foregroundStyle(.secondary)
-            HStack { Spacer(); Button("创建密码库") { model.create(name:name,password:password) }.buttonStyle(.borderedProminent).disabled(name.trimmingCharacters(in:.whitespaces).isEmpty || nameTaken || Vault.passphraseIssue(password) != nil || password != confirm || model.busy) }
+        SheetFrame(title: "新建独立密码库", icon: "plus.circle.fill", subtitle: "每个身份拥有独立加密文件与数据密钥") {
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Form {
+                        TextField("身份名称", text: $name)
+                        PeekSecureField(title: "主密码（至少 8 位，含字母和数字）", text: $password)
+                        PeekSecureField(title: "确认主密码", text: $confirm)
+                    }.textFieldStyle(.roundedBorder)
+
+                    if !password.isEmpty {
+                        StrengthMeterView(password: password)
+                    }
+                    if nameTaken {
+                        Label("已存在同名密码库，请换一个名称。", systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                    if !confirm.isEmpty && password != confirm {
+                        Label("两次输入的主密码不一致。", systemImage: "xmark.circle.fill")
+                            .font(.caption).foregroundStyle(.red)
+                    }
+                }
+            }
+
+            HStack {
+                Label("Argon2id · AES-256-GCM · 本机保存", systemImage: "lock.shield")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button { model.create(name: name, password: password) } label: {
+                    Label("创建密码库", systemImage: "checkmark")
+                }
+                .buttonStyle(PrimaryPillButtonStyle(compact: true))
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || nameTaken || Vault.passphraseIssue(password) != nil || password != confirm || model.busy)
+            }
         }
     }
 }
+
 struct EditView: View {
     @EnvironmentObject var model: AppModel
     @State var item: Entry
     @State var password = ""
     @State var fetching = false
     @State var message = ""
-    @State var iconTask: Task<Void,Never>?
-    init(entry: Entry?) { _item = State(initialValue:entry ?? Entry(title:"",username:"")) }
+    @State var iconTask: Task<Void, Never>?
+    init(entry: Entry?) { _item = State(initialValue: entry ?? Entry(title: "", username: "")) }
+
     var body: some View {
-        SheetFrame(title:model.editing == nil ? "新建账号" : "编辑账号") {
-            Form {
-                TextField("网站名称",text:$item.title)
-                TextField("账号",text:$item.username)
-                LabeledContent("密码") {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack { PeekFieldCore(text: $password); Button("生成") { model.perform { password = try Crypto.password() } } }
-                        if !password.isEmpty {
-                            let info = Theme.strength(password)
-                            Text("强度：\(info.label)").font(.caption2).foregroundStyle(info.color)
+        SheetFrame(title: model.editing == nil ? "新建账号" : "编辑账号", icon: model.editing == nil ? "plus.rectangle.fill" : "pencil.circle.fill", subtitle: "所有字段随密码库加密保存") {
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Form {
+                        TextField("网站名称", text: $item.title)
+                        TextField("账号", text: $item.username)
+                        LabeledContent("密码") {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 8) {
+                                    PeekFieldCore(text: $password)
+                                    Button("随机生成") {
+                                        model.perform {
+                                            let generated = try Crypto.password()
+                                            withAnimation(Theme.springSnappy) { password = generated }
+                                        }
+                                    }
+                                    .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                                }
+                                if !password.isEmpty { StrengthMeterView(password: password) }
+                            }
+                        }
+                        TextField("官网", text: $item.url, prompt: Text("https://example.com"))
+                        TextField("标签", text: $item.tags, prompt: Text("用逗号分隔，例如：开发, 个人"))
+                    }.textFieldStyle(.roundedBorder)
+                }
+            }
+
+            ElevatedCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 14) {
+                        SiteIcon(entry: item, size: 46)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Button(fetching ? "获取中…" : "获取官网图标") { fetchIcon() }
+                                    .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                                    .disabled(fetching || Site.url(item.url) == nil)
+                                Button("本地图片…") { chooseIcon() }
+                                    .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                                if item.icon != nil {
+                                    Button("移除") { withAnimation(Theme.springSnappy) { item.icon = nil } }
+                                        .buttonStyle(SecondaryPillButtonStyle(compact: true, destructive: true))
+                                }
+                            }
+                            Text(message.isEmpty ? "仅点击获取时访问官网，不使用第三方图标服务。" : message)
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
-                TextField("官网",text:$item.url,prompt:Text("https://example.com"))
-                TextField("标签",text:$item.tags,prompt:Text("用逗号分隔"))
-            }.textFieldStyle(.roundedBorder)
-            HStack(spacing:12) {
-                SiteIcon(entry:item)
-                Button(fetching ? "获取中…" : "获取官网图标") { fetchIcon() }.disabled(fetching || Site.url(item.url) == nil)
-                Button("本地图片…") { chooseIcon() }
-                if item.icon != nil { Button("移除") { item.icon = nil } }
             }
-            Text(message.isEmpty ? "仅点击获取时访问官网，不使用第三方图标服务。" : message).font(.caption).foregroundStyle(.secondary)
-            VStack(alignment:.leading,spacing:8) { Text("备注").font(.caption).foregroundStyle(.secondary); TextEditor(text:$item.note).font(.body).frame(height:95).padding(5).overlay(RoundedRectangle(cornerRadius:6).stroke(.quaternary)) }
-            HStack { Toggle("收藏",isOn:$item.favorite); Spacer(); Button("保存账号") { model.perform { model.save(item,password: password.isEmpty && model.editing != nil ? try model.password(item) : password) } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(item.title.trimmingCharacters(in:.whitespaces).isEmpty || (model.editing == nil && password.isEmpty) || fetching) }
-        }.onAppear { if model.editing != nil { model.perform { password = try model.password(item) } } }.onDisappear { password = ""; iconTask?.cancel() }
+
+            ElevatedCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("备注").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    TextEditor(text: $item.note)
+                        .font(.body)
+                        .frame(height: 88)
+                        .padding(6)
+                        .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.8))
+                }
+            }
+
+            HStack {
+                Toggle("加入收藏", isOn: $item.favorite).toggleStyle(.switch)
+                Spacer()
+                Button {
+                    model.perform {
+                        model.save(item, password: password.isEmpty && model.editing != nil ? try model.password(item) : password)
+                    }
+                } label: {
+                    Label("保存账号", systemImage: "checkmark")
+                }
+                .buttonStyle(PrimaryPillButtonStyle(compact: true))
+                .keyboardShortcut(.defaultAction)
+                .disabled(item.title.trimmingCharacters(in: .whitespaces).isEmpty || (model.editing == nil && password.isEmpty) || fetching)
+            }
+        }
+        .onAppear { if model.editing != nil { model.perform { password = try model.password(item) } } }
+        .onDisappear { password = ""; iconTask?.cancel() }
     }
+
     func chooseIcon() {
-        let panel = NSOpenPanel(); panel.allowedContentTypes = [.png,.jpeg,.image]
+        let panel = NSOpenPanel(); panel.allowedContentTypes = [.png, .jpeg, .image]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        model.perform { let size = try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0; guard size < 2*1024*1024 else { throw VaultError.invalid("图标不能超过 2 MB。") }; item.icon = try normalize(Data(contentsOf:url)) }
+        model.perform {
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size < 2 * 1024 * 1024 else { throw VaultError.invalid("图标不能超过 2 MB。") }
+            item.icon = try normalize(Data(contentsOf: url))
+        }
     }
-    func normalize(_ data:Data) throws -> Data {
-        guard let source = CGImageSourceCreateWithData(data as CFData,nil), let props = CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any], let width = props[kCGImagePropertyPixelWidth] as? Int, let height = props[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0, width <= 4096, height <= 4096,
-            let image = CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceThumbnailMaxPixelSize:128] as CFDictionary), let png = NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:]) else { throw VaultError.invalid("不是支持的安全图片格式。") }; return png
+    func normalize(_ data: Data) throws -> Data {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int,
+              let height = props[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= 4096, height <= 4096,
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 128] as CFDictionary),
+              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+            throw VaultError.invalid("不是支持的安全图片格式。")
+        }
+        return png
     }
     func fetchIcon() {
-        guard let site = Site.url(item.url), var components = URLComponents(url:site,resolvingAgainstBaseURL:false) else { return }
+        guard let site = Site.url(item.url), var components = URLComponents(url: site, resolvingAgainstBaseURL: false) else { return }
         components.path = "/"; components.query = nil; components.fragment = nil
         guard let origin = components.url else { return }
         fetching = true
@@ -102,27 +219,33 @@ struct EditView: View {
             do {
                 try await Task.detached { try Site.publicHTTPS(origin) }.value
                 var candidates = [origin.appendingPathComponent("favicon.ico")]
-                let (html,response) = try await HTTP.request(URLRequest(url:origin),limit:512*1024)
-                if response.statusCode == 200, let text = String(data:html,encoding:.utf8) {
-                    let regex = try NSRegularExpression(pattern:"<link\\b[^>]*>",options:.caseInsensitive)
-                    for match in regex.matches(in:text,range:NSRange(text.startIndex...,in:text)) {
-                        guard let range = Range(match.range,in:text) else { continue }; let tag = String(text[range])
-                        guard tag.range(of:"rel\\s*=\\s*[\"'][^\"']*icon",options:[.regularExpression,.caseInsensitive]) != nil else { continue }
-                        let attr = try NSRegularExpression(pattern:"href\\s*=\\s*[\"']([^\"']+)[\"']",options:.caseInsensitive)
-                        if let m = attr.firstMatch(in:tag,range:NSRange(tag.startIndex...,in:tag)), let r = Range(m.range(at:1),in:tag), let url = URL(string:String(tag[r]),relativeTo:origin)?.absoluteURL, url.host == origin.host { candidates.insert(url,at:0) }
+                let (html, response) = try await HTTP.request(URLRequest(url: origin), limit: 512 * 1024)
+                if response.statusCode == 200, let text = String(data: html, encoding: .utf8) {
+                    let regex = try NSRegularExpression(pattern: "<link\\b[^>]*>", options: .caseInsensitive)
+                    for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                        guard let range = Range(match.range, in: text) else { continue }; let tag = String(text[range])
+                        guard tag.range(of: "rel\\s*=\\s*[\"'][^\"']*icon", options: [.regularExpression, .caseInsensitive]) != nil else { continue }
+                        let attr = try NSRegularExpression(pattern: "href\\s*=\\s*[\"']([^\"']+)[\"']", options: .caseInsensitive)
+                        if let m = attr.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)),
+                           let r = Range(m.range(at: 1), in: tag),
+                           let url = URL(string: String(tag[r]), relativeTo: origin)?.absoluteURL,
+                           url.host == origin.host { candidates.insert(url, at: 0) }
                     }
                 }
                 for url in candidates.prefix(4) {
                     try Task.checkCancellation()
                     try await Task.detached { try Site.publicHTTPS(url) }.value
-                    let (data,res) = try await HTTP.request(URLRequest(url:url),limit:2*1024*1024)
-                    if res.statusCode == 200, let png = try? normalize(data) { item.icon = png; message = "图标已获取，保存账号后加密存储。"; return }
+                    let (data, res) = try await HTTP.request(URLRequest(url: url), limit: 2 * 1024 * 1024)
+                    if res.statusCode == 200, let png = try? normalize(data) {
+                        item.icon = png; message = "图标已获取，保存账号后加密存储。"; return
+                    }
                 }
                 message = "没有找到可用图标，可选择本地图片。"
             } catch { if Task.isCancelled { return }; message = error.localizedDescription }
         }
     }
 }
+
 struct GeneratorView: View {
     @EnvironmentObject var model: AppModel
     @State var value = ""
@@ -131,177 +254,345 @@ struct GeneratorView: View {
     @State var lower = true
     @State var digits = true
     @State var symbols = true
+
     var body: some View {
-        SheetFrame(title:"密码生成器") {
-            Text(value).font(.system(.title3,design:.monospaced)).textSelection(.enabled).frame(maxWidth:.infinity,minHeight:70).padding().background(.quaternary,in:RoundedRectangle(cornerRadius:10))
-            HStack { Text("长度 \(Int(length))").monospacedDigit(); Slider(value:$length,in:8...128,step:1) }
-            HStack { Toggle("大写",isOn:$upper); Toggle("小写",isOn:$lower); Toggle("数字",isOn:$digits); Toggle("符号",isOn:$symbols) }.toggleStyle(.checkbox)
-            Text("使用系统安全随机源，保证所选字符类型出现，并排除部分易混淆字符。").font(.caption).foregroundStyle(.secondary)
-            HStack { Button("重新生成",action:generate); Spacer(); Button("复制密码") { model.copy(value) }.buttonStyle(.borderedProminent).disabled(value.isEmpty) }
-        }.onAppear(perform:generate).onDisappear { value = "" }
+        SheetFrame(title: "密码生成器", icon: "wand.and.stars", subtitle: "系统安全随机源 · 排除易混淆字符") {
+            ElevatedCard(padding: 20) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(value)
+                        .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, minHeight: 68, alignment: .center)
+                        .padding(14)
+                        .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.9))
+                        .contentTransition(.opacity)
+                        .animation(.easeInOut(duration: 0.15), value: value)
+
+                    if !value.isEmpty { StrengthMeterView(password: value) }
+                }
+            }
+
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("密码长度").font(.callout.weight(.medium))
+                        Spacer()
+                        Text("\(Int(length)) 位")
+                            .font(.callout.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Theme.accent)
+                            .padding(.horizontal, 10).padding(.vertical, 3)
+                            .background(Theme.accent.opacity(0.12), in: Capsule())
+                    }
+                    Slider(value: $length, in: 8...128, step: 1) { _ in generate() }
+                    Divider()
+                    HStack(spacing: 16) {
+                        Toggle("大写 A-Z", isOn: $upper)
+                        Toggle("小写 a-z", isOn: $lower)
+                        Toggle("数字 2-9", isOn: $digits)
+                        Toggle("符号 !@#", isOn: $symbols)
+                    }
+                    .toggleStyle(.checkbox)
+                    .onChange(of: upper) { _, _ in generate() }
+                    .onChange(of: lower) { _, _ in generate() }
+                    .onChange(of: digits) { _, _ in generate() }
+                    .onChange(of: symbols) { _, _ in generate() }
+                }
+            }
+
+            HStack {
+                Button { generate() } label: { Label("重新生成", systemImage: "arrow.clockwise") }
+                    .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                Spacer()
+                Button { model.copy(value) } label: { Label("复制密码", systemImage: "doc.on.doc") }
+                    .buttonStyle(PrimaryPillButtonStyle(compact: true))
+                    .disabled(value.isEmpty)
+            }
+        }
+        .onAppear(perform: generate)
+        .onDisappear { value = "" }
     }
-    func generate() { model.perform { value = try Crypto.password(length:Int(length),upper:upper,lower:lower,digits:digits,symbols:symbols) } }
+
+    func generate() {
+        guard upper || lower || digits || symbols else { value = ""; return }
+        model.perform { value = try Crypto.password(length: Int(length), upper: upper, lower: lower, digits: digits, symbols: symbols) }
+    }
 }
+
 struct ImportView: View {
     @EnvironmentObject var model: AppModel
     @State var skip = true
     var body: some View {
-        SheetFrame(title:"导入预览") {
-            Text("准备导入 \(model.imports.rows.count) 条账号到「\(model.vault?.name ?? "")」。密码不会显示在预览中。").foregroundStyle(.secondary)
-            Table(model.imports.rows) { TableColumn("网站") { Text($0.entry.title) }; TableColumn("账号") { Text($0.entry.username) }; TableColumn("网址") { Text($0.entry.url) } }.frame(height:250)
-            Toggle("跳过网址和账号完全相同的已有记录",isOn:$skip)
-            if !model.imports.warnings.isEmpty { ScrollView { Text(model.imports.warnings.joined(separator:"\n")).font(.caption).foregroundStyle(.orange) }.frame(maxHeight:70) }
-            HStack { Text("确认后一次性保存；失败不会部分导入。").font(.caption).foregroundStyle(.secondary); Spacer(); Button("确认导入") { model.finishImport(skipDuplicates:skip) }.buttonStyle(.borderedProminent).disabled(model.imports.rows.isEmpty) }
+        SheetFrame(title: "导入预览", icon: "square.and.arrow.down.fill", subtitle: "准备导入 \(model.imports.rows.count) 条账号到「\(model.vault?.name ?? "")」") {
+            Table(model.imports.rows) {
+                TableColumn("网站") { Text($0.entry.title) }
+                TableColumn("账号") { Text($0.entry.username) }
+                TableColumn("网址") { Text($0.entry.url) }
+            }
+            .frame(height: 250)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.9))
+
+            Toggle("跳过网址和账号完全相同的已有记录", isOn: $skip)
+            if !model.imports.warnings.isEmpty {
+                ElevatedCard(padding: 12) {
+                    ScrollView {
+                        Text(model.imports.warnings.joined(separator: "\n"))
+                            .font(.caption).foregroundStyle(.orange)
+                    }.frame(maxHeight: 70)
+                }
+            }
+            HStack {
+                Text("确认后一次性原子保存；失败不会部分导入。").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button { model.finishImport(skipDuplicates: skip) } label: { Label("确认导入", systemImage: "checkmark") }
+                    .buttonStyle(PrimaryPillButtonStyle(compact: true))
+                    .disabled(model.imports.rows.isEmpty)
+            }
         }
     }
 }
+
 struct LegacyView: View {
     @EnvironmentObject var model: AppModel
     @State var database: URL?
     @State var key = ""
     @State var format = Legacy.Format.python
+
     var body: some View {
-        SheetFrame(title:"迁移旧版数据库") {
-            Text("旧文件只读打开。选择 account.db 及对应 aesKey，预览后导入当前密码库。").foregroundStyle(.secondary)
-            Picker("旧版格式",selection:$format) { ForEach(Legacy.Format.allCases,id:\.self) { Text($0.rawValue).tag($0) } }
-            HStack { Button("选择数据库…") { let p = NSOpenPanel(); if p.runModal() == .OK { database = p.url } }; Text(database?.lastPathComponent ?? "尚未选择").foregroundStyle(.secondary) }
-            SecureField("旧版密钥",text:$key).textFieldStyle(.roundedBorder)
-            Button("从 aesKey 文件读取…") { let p = NSOpenPanel(); if p.runModal() == .OK, let url = p.url { model.perform { let size = try url.resourceValues(forKeys:[.fileSizeKey]).fileSize ?? 0; guard size < 4096 else { throw VaultError.invalid("密钥文件过大。") }; key = try String(contentsOf:url,encoding:.utf8) } } }
-            HStack { Spacer(); Button("读取并预览") {
-                guard let database else { return }; let keyText = key, legacyFormat = format
-                model.run({ try Legacy.load(database:database,key:keyText,format:legacyFormat) }, done: { result in
-                    model.imports = result; key = ""; model.sheet = .importer
-                })
-            }.buttonStyle(.borderedProminent).disabled(database == nil || key.isEmpty || model.busy) }
+        SheetFrame(title: "迁移旧版数据库", icon: "tray.and.arrow.down.fill", subtitle: "只读打开旧文件，不会修改原数据库") {
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Picker("旧版格式", selection: $format) {
+                        ForEach(Legacy.Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.segmented)
+
+                    HStack(spacing: 10) {
+                        Button("选择数据库 (account.db)…") {
+                            let p = NSOpenPanel(); if p.runModal() == .OK { database = p.url }
+                        }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        Text(database?.lastPathComponent ?? "尚未选择")
+                            .font(.callout).foregroundStyle(database == nil ? .secondary : .primary)
+                            .lineLimit(1)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("旧版密钥 (aesKey)").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            PeekFieldCore(placeholder: "粘贴或从文件读取旧版密钥", text: $key)
+                                .textFieldStyle(.roundedBorder)
+                            Button("从文件读取…") {
+                                let p = NSOpenPanel()
+                                if p.runModal() == .OK, let url = p.url {
+                                    model.perform {
+                                        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                                        guard size < 4096 else { throw VaultError.invalid("密钥文件过大。") }
+                                        key = try String(contentsOf: url, encoding: .utf8)
+                                    }
+                                }
+                            }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        }
+                    }
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button {
+                    guard let database else { return }
+                    let keyText = key, legacyFormat = format
+                    model.run({ try Legacy.load(database: database, key: keyText, format: legacyFormat) }, done: { result in
+                        model.imports = result; key = ""; model.sheet = .importer
+                    })
+                } label: {
+                    Label("读取并预览", systemImage: "arrow.right.circle.fill")
+                }
+                .buttonStyle(PrimaryPillButtonStyle(compact: true))
+                .disabled(database == nil || key.isEmpty || model.busy)
+            }
         }.onDisappear { key = "" }
     }
 }
+
 struct ChangePasswordView: View {
     @EnvironmentObject var model: AppModel
     @State var old = ""
     @State var rotate = false
     @State var new = ""
     @State var confirm = ""
+
     var body: some View {
-        SheetFrame(title:"修改主密码") {
-            PeekSecureField(title:"当前主密码",text:$old); PeekSecureField(title:"新主密码（至少 8 位，含字母和数字）",text:$new); PeekSecureField(title:"确认新主密码",text:$confirm)
-            Toggle("同时轮换数据密钥",isOn:$rotate)
-            Text("历史备份仍使用创建时的备份口令。更改主密码不会撤销旧备份。").font(.caption).foregroundStyle(.secondary)
-            HStack { Spacer(); Button("保存") {
-                guard let v = model.vault else { return }; let location = v.location
-                let oldPass = old, newPass = new, shouldRotate = rotate
-                model.run({
-                    let check = try Vault.read(location); try check.unlock(oldPass); check.lock()
-                    if shouldRotate { try v.rotateDataKey(newPassword:newPass); DeviceKey.remove(id:v.envelope.id.uuidString) } else { try v.changePassword(newPass) }
-                }, done: { _ in
-                    model.sheet = nil; old = ""; new = ""; confirm = ""
-                    model.status = shouldRotate ? "主密码与数据密钥已轮换。Touch ID 已停用，请重新启用。" : "主密码已更改"
-                })
-            }.buttonStyle(.borderedProminent).disabled(old.isEmpty || Vault.passphraseIssue(new) != nil || new != confirm || model.busy) }
-        }.textFieldStyle(.roundedBorder)
+        SheetFrame(title: "修改主密码", icon: "key.viewfinder", subtitle: "重新封装数据密钥，历史备份不受影响") {
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Form {
+                        PeekSecureField(title: "当前主密码", text: $old)
+                        PeekSecureField(title: "新主密码（至少 8 位，含字母和数字）", text: $new)
+                        PeekSecureField(title: "确认新主密码", text: $confirm)
+                    }.textFieldStyle(.roundedBorder)
+                    if !new.isEmpty { StrengthMeterView(password: new) }
+                    Toggle("同时轮换底层数据密钥（更彻底，轮换后需重新启用 Touch ID）", isOn: $rotate)
+                }
+            }
+            HStack {
+                Text("更改主密码不会撤销已导出的历史备份。").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    guard let v = model.vault else { return }; let location = v.location
+                    let oldPass = old, newPass = new, shouldRotate = rotate
+                    model.run({
+                        let check = try Vault.read(location); try check.unlock(oldPass); check.lock()
+                        if shouldRotate { try v.rotateDataKey(newPassword: newPass); DeviceKey.remove(id: v.envelope.id.uuidString) }
+                        else { try v.changePassword(newPass) }
+                    }, done: { _ in
+                        model.sheet = nil; old = ""; new = ""; confirm = ""
+                        model.notify(shouldRotate ? "主密码与数据密钥已轮换" : "主密码已更新")
+                    })
+                } label: { Label("保存新密码", systemImage: "checkmark") }
+                .buttonStyle(PrimaryPillButtonStyle(compact: true))
+                .disabled(old.isEmpty || Vault.passphraseIssue(new) != nil || new != confirm || model.busy)
+            }
+        }
     }
 }
+
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @State var health = ""
+
     var body: some View {
-        SheetFrame(title: "设置") {
-            VStack(alignment: .leading, spacing: 12) {
-                Label("安全与自动锁定", systemImage: "lock.shield").font(.headline)
-                Form {
-                    Picker("闲置锁定", selection: $model.lockMinutes) { Text("1 分钟").tag(1); Text("5 分钟").tag(5); Text("15 分钟").tag(15) }
-                    Picker("剪贴板清理", selection: $model.clipboardSeconds) { Text("15 秒").tag(15); Text("30 秒").tag(30); Text("60 秒").tag(60) }
-                }
-                HStack(spacing: 8) {
-                    Button("修改主密码…") { model.sheet = .changePassword }
-                    Button("启用 Touch ID") { model.enableTouchID() }
-                    Button("关闭 Touch ID") { if let v = model.vault { DeviceKey.remove(id: v.envelope.id.uuidString); model.status = "已移除设备快捷解锁密钥" } }
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.cardBorder))
-
-            VStack(alignment: .leading, spacing: 10) {
-                Label("浏览器与系统集成", systemImage: "puzzlepiece.extension").font(.headline)
-                Button("连接与权限：Touch ID、辅助功能、浏览器扩展…") { model.sheet = .integrations }
-                Toggle("允许 Chrome / Edge 请求填充（每次需在本机确认）", isOn: $model.enableBridge)
-                Text("需安装随附扩展及 Native Messaging 清单。全局快捷键 ⌃⌥Space 打开快速查找。桌面模拟输入需要辅助功能权限。")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.cardBorder))
-
-            VStack(alignment: .leading, spacing: 10) {
-                Label("离线工具与迁移", systemImage: "wrench.and.screwdriver").font(.headline)
-                HStack(spacing: 8) {
-                    Button("离线检查密码") {
-                        model.perform {
-                            var counts: [String: Int] = [:]; var weak = 0
-                            for e in model.entries where !e.deleted {
-                                let p = try model.password(e); counts[p, default: 0] += 1; if p.count < 12 { weak += 1 }
-                            }
-                            health = "少于 12 字符：\(weak) 条；重复密码涉及：\(counts.values.filter { $0 > 1 }.reduce(0, +)) 条。未联网查询泄露库。"
-                        }
+        SheetFrame(title: "设置", icon: "slider.horizontal.3", subtitle: "自动锁定、剪贴板保护与离线工具") {
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Label("安全与自动锁定", systemImage: "lock.shield.fill").font(.headline)
+                    Form {
+                        Picker("闲置自动锁定", selection: $model.lockMinutes) { Text("1 分钟").tag(1); Text("5 分钟").tag(5); Text("15 分钟").tag(15) }
+                        Picker("剪贴板自动清理", selection: $model.clipboardSeconds) { Text("15 秒").tag(15); Text("30 秒").tag(30); Text("60 秒").tag(60) }
                     }
-                    Button("导出明文 CSV…") { model.exportCSV() }
+                    HStack(spacing: 8) {
+                        Button("修改主密码…") { model.sheet = .changePassword }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        Button("启用 Touch ID") { model.enableTouchID() }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        Button("关闭 Touch ID") {
+                            if let v = model.vault { DeviceKey.remove(id: v.envelope.id.uuidString); model.notify("已移除设备快捷解锁密钥") }
+                        }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                    }
                 }
-                if !health.isEmpty { Text(health).font(.caption).foregroundStyle(.secondary) }
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.cardBorder))
 
-            Text("网络仅由官网图标和手动 WebDAV 操作触发。配置不包含备份口令。Touch ID 的可用性取决于设备与应用签名。")
-                .font(.caption).foregroundStyle(.secondary)
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("浏览器与系统集成", systemImage: "puzzlepiece.extension.fill").font(.headline)
+                    Button("连接与权限向导（Touch ID、辅助功能、扩展）…") { model.sheet = .integrations }
+                        .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                    Toggle("允许 Chrome / Edge 请求填充（每次需在本机确认）", isOn: $model.enableBridge)
+                        .toggleStyle(.switch)
+                    Text("全局快捷键 ⌃⌥Space 唤起快速查找，桌面模拟输入需授权系统辅助功能。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("离线工具与迁移", systemImage: "wrench.and.screwdriver.fill").font(.headline)
+                    HStack(spacing: 8) {
+                        Button("离线检查密码强度") {
+                            model.perform {
+                                var counts: [String: Int] = [:]; var weak = 0
+                                for e in model.entries where !e.deleted {
+                                    let p = try model.password(e); counts[p, default: 0] += 1; if p.count < 12 { weak += 1 }
+                                }
+                                health = "少于 12 字符：\(weak) 条；重复密码涉及：\(counts.values.filter { $0 > 1 }.reduce(0, +)) 条（纯本地检测，未联网）。"
+                            }
+                        }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        Button("导出明文 CSV…") { model.exportCSV() }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                    }
+                    if !health.isEmpty { Text(health).font(.caption).foregroundStyle(Theme.accent) }
+                }
+            }
         }.onDisappear { model.savePreferences() }
     }
 }
+
 struct QuickView: View {
     @EnvironmentObject var model: AppModel
     @State var search = ""
     @FocusState private var focused: Bool
+    @Environment(\.dismiss) var dismiss
+
     private var results: [Entry] {
         model.entries.filter { e in
             !e.deleted && (search.isEmpty || [e.title, e.username, e.url, e.tags, e.note].contains { $0.localizedCaseInsensitiveContains(search) })
         }
     }
+
     var body: some View {
-        SheetFrame(title: "快速查找") {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("输入网站、账号、网址或标签", text: $search)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                TextField("快速查找网站、账号、网址或标签…", text: $search)
                     .textFieldStyle(.plain)
+                    .font(.title3)
                     .focused($focused)
                 if !search.isEmpty {
                     Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain)
                 }
+                Button { dismiss() } label: {
+                    Text("ESC").font(.caption2.weight(.semibold).monospaced())
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
+                }.buttonStyle(.plain).keyboardShortcut(.cancelAction)
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.cardBorder))
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .background(Theme.surface)
 
-            List(results) { entry in
-                HStack(spacing: 10) {
-                    SiteIcon(entry: entry, size: 34)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.title).font(.headline).lineLimit(1)
-                        Text(entry.username.isEmpty ? (Site.url(entry.url)?.host ?? "未设置账号") : entry.username)
-                            .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Divider()
+
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    if results.isEmpty {
+                        Text("没有找到匹配的账号")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity).padding(.vertical, 48)
+                    } else {
+                        ForEach(results) { entry in
+                            HStack(spacing: 12) {
+                                SiteIcon(entry: entry, size: 36)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.title).font(.callout.weight(.semibold)).lineLimit(1)
+                                    Text(entry.username.isEmpty ? (Site.url(entry.url)?.host ?? "未设置账号") : entry.username)
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                Button("复制密码") {
+                                    model.perform { model.copy(try model.password(entry)); model.quick = false }
+                                }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                                Button("填充到原窗口") {
+                                    model.perform { try Runtime.shared.autoType(entry: entry, model: model) }
+                                }.buttonStyle(PrimaryPillButtonStyle(compact: true))
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(Theme.surface.opacity(0.7), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
                     }
-                    Spacer()
-                    Button("复制密码") { model.perform { model.copy(try model.password(entry)); model.quick = false } }
-                        .buttonStyle(.bordered).controlSize(.small)
-                    Button("填充到原窗口") { model.perform { try Runtime.shared.autoType(entry: entry, model: model) } }
-                        .buttonStyle(.borderedProminent).controlSize(.small)
-                }.padding(.vertical, 3)
-            }.frame(height: 300)
-            Text("桌面填充默认不按回车提交。确认目标窗口，焦点变化时会中止。").font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(12)
+            }
+            .frame(height: 320)
+            .background(Theme.canvas)
+
+            Divider()
+            HStack {
+                Image(systemName: "keyboard").foregroundStyle(.secondary)
+                Text("桌面填充默认不按回车提交，焦点变化时自动中止。").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 18).padding(.vertical, 10)
+            .background(Theme.surfaceSubtle)
         }
+        .frame(width: 580)
         .onAppear { focused = true }
     }
 }

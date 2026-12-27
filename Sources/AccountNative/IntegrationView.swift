@@ -64,42 +64,75 @@ struct IntegrationView: View {
     @State private var message = ""
     @State private var selectedBrowser = "Chrome"
     var body: some View {
-        SheetFrame(title:"连接与权限") {
-            VStack(alignment:.leading,spacing:8) {
-                Label("Touch ID",systemImage:"touchid").font(.headline)
-                Text(biometric).font(.caption).foregroundStyle(.secondary)
-                Text(touchEnabled ? "此身份已启用 Touch ID 快捷解锁" : "此身份尚未启用 Touch ID").font(.caption).foregroundStyle(.secondary)
-                Text("先用主密码解锁，再启用并验证指纹；成功后锁定一次，用 Touch ID 重新打开。").font(.callout)
-                Button("启用并验证 Touch ID") { model.enableTouchID { message = "Touch ID 已启用并验证。请锁定一次，再用指纹解锁测试。" } }.disabled(model.busy || model.vault == nil)
-            }
-            Divider()
-            VStack(alignment:.leading,spacing:8) {
-                Label("日常 App 填充",systemImage:"keyboard").font(.headline)
-                Text(trusted ? "Account Native 已获辅助功能权限" : "Account Native 尚未获得辅助功能权限").font(.caption).foregroundStyle(.secondary)
-                Text("在目标 App 的账号框中按 ⌃⌥Space，选择账号后填充。下一栏必须能识别为安全密码框，不自动提交。").font(.callout)
-                HStack { Button("打开辅助功能设置") { IntegrationSetup.accessibilitySettings() }; Button("刷新状态",action:refresh) }
-            }
-            Divider()
-            VStack(alignment:.leading,spacing:8) {
-                Label("浏览器扩展",systemImage:"puzzlepiece.extension").font(.headline)
-                Text("Chrome / Edge 共用同一扩展。分别配置本机通信后，在浏览器开启开发者模式并加载扩展文件夹。").font(.callout)
-                Picker("浏览器",selection:$selectedBrowser) { ForEach(IntegrationSetup.browsers,id:\.self) { Text($0).tag($0) } }.pickerStyle(.segmented)
-                HStack {
-                    Button("配置并显示扩展文件夹") { model.perform {
-                        guard FileManager.default.fileExists(atPath:IntegrationSetup.browserPath(selectedBrowser)) else { throw VaultError.invalid("未检测到 \(selectedBrowser)，请先安装浏览器。") }
-                        let directory = try IntegrationSetup.install(selectedBrowser,root:model.root)
-                        NSWorkspace.shared.selectFile(nil,inFileViewerRootedAtPath:directory.path)
-                        message = "本机通信已配置。扩展目录：\(directory.path)"
-                    }}
-                    Button("打开扩展管理页") { IntegrationSetup.openBrowser(selectedBrowser) }
-                        .disabled(!FileManager.default.fileExists(atPath:IntegrationSetup.browserPath(selectedBrowser)))
+        SheetFrame(title: "连接与权限", icon: "puzzlepiece.extension.fill", subtitle: "Touch ID、系统辅助功能与 Chrome / Edge 扩展") {
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("Touch ID 快捷解锁", systemImage: "touchid").font(.headline)
+                        Spacer()
+                        Text(touchEnabled ? "已启用" : "未启用")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background((touchEnabled ? Theme.accent : Color.secondary).opacity(0.14), in: Capsule())
+                            .foregroundStyle(touchEnabled ? Theme.accent : .secondary)
+                    }
+                    Text(biometric).font(.caption).foregroundStyle(.secondary)
+                    Text("先用主密码解锁，再启用并验证指纹；成功后锁定一次，用 Touch ID 重新打开。").font(.callout).foregroundStyle(.secondary)
+                    Button("启用并验证 Touch ID") {
+                        model.enableTouchID { message = "Touch ID 已启用并验证。请锁定一次，再用指纹解锁测试。" }
+                    }
+                    .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                    .disabled(model.busy || model.vault == nil)
                 }
-                Toggle("允许当前会话的浏览器填充请求",isOn:$model.enableBridge)
             }
-            if !message.isEmpty { Text(message).font(.caption).textSelection(.enabled) }
-            Text("坚果云在「手动备份」中配置。应用密码和备份口令只在本机输入，不需要发送给协作者。").font(.caption).foregroundStyle(.secondary)
-        }.onAppear(perform:refresh)
-            .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("日常 App 辅助填充", systemImage: "keyboard").font(.headline)
+                        Spacer()
+                        Text(trusted ? "已授权" : "未授权")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background((trusted ? Theme.accent : Color.orange).opacity(0.14), in: Capsule())
+                            .foregroundStyle(trusted ? Theme.accent : .orange)
+                    }
+                    Text("在目标 App 的账号框中按 ⌃⌥Space，选择账号后填充。下一栏必须能识别为安全密码框，不自动提交。").font(.callout).foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        Button("打开辅助功能设置") { IntegrationSetup.accessibilitySettings() }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        Button("刷新状态", action: refresh).buttonStyle(SecondaryPillButtonStyle(compact: true))
+                    }
+                }
+            }
+
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Chrome / Edge 浏览器扩展", systemImage: "puzzlepiece.extension").font(.headline)
+                    Text("Chrome 与 Edge 共用同一扩展。分别配置本机通信后，在浏览器开启开发者模式并加载扩展文件夹。").font(.callout).foregroundStyle(.secondary)
+                    Picker("浏览器", selection: $selectedBrowser) { ForEach(IntegrationSetup.browsers, id: \.self) { Text($0).tag($0) } }.pickerStyle(.segmented)
+                    HStack(spacing: 8) {
+                        Button("配置并显示扩展文件夹") {
+                            model.perform {
+                                guard FileManager.default.fileExists(atPath: IntegrationSetup.browserPath(selectedBrowser)) else {
+                                    throw VaultError.invalid("未检测到 \(selectedBrowser)，请先安装浏览器。")
+                                }
+                                let directory = try IntegrationSetup.install(selectedBrowser, root: model.root)
+                                NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: directory.path)
+                                message = "本机通信已配置。扩展目录：\(directory.path)"
+                            }
+                        }.buttonStyle(PrimaryPillButtonStyle(compact: true))
+                        Button("打开扩展管理页") { IntegrationSetup.openBrowser(selectedBrowser) }
+                            .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                            .disabled(!FileManager.default.fileExists(atPath: IntegrationSetup.browserPath(selectedBrowser)))
+                    }
+                    Toggle("允许当前会话的浏览器填充请求", isOn: $model.enableBridge).toggleStyle(.switch)
+                }
+            }
+
+            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(Theme.accent).textSelection(.enabled) }
+        }
+        .onAppear(perform: refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }
     private func refresh() { biometric = IntegrationSetup.biometricStatus(); trusted = AXIsProcessTrusted(); touchEnabled = model.vault.map { DeviceKey.exists(id:$0.envelope.id.uuidString) } ?? false }
 }

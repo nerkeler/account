@@ -15,6 +15,7 @@ import Security
     @Published var collection = "全部账号"
     @Published var error: String?
     @Published var status = "所有数据仅保存在本机"
+    @Published var toast: String?
     @Published var busy = false
     @Published var sheet: Sheet?
     @Published var editing: Entry?
@@ -32,6 +33,7 @@ import Security
     private var timer: Timer?
     private var monitors: [Any] = []
     private var pasteboardChange: Int?
+    private var toastTask: Task<Void, Never>?
     let root: URL
     var unlocked: Bool { vault?.isUnlocked == true }
     enum Sheet: String, Identifiable { case create, edit, generator, backup, settings, importer, legacy, changePassword, integrations; var id: String { rawValue } }
@@ -121,12 +123,23 @@ import Security
         if pasteboardChange == NSPasteboard.general.changeCount { NSPasteboard.general.clearContents() }
         pasteboardChange = nil; collection = "全部账号"; enableBridge = false; status = "密码库已锁定"
     }
+    func notify(_ text: String) {
+        status = text
+        withAnimation(Theme.springSnappy) { toast = text }
+        toastTask?.cancel()
+        toastTask = Task {
+            try? await Task.sleep(nanoseconds: 2_400_000_000)
+            if !Task.isCancelled {
+                withAnimation(Theme.springSmooth) { if toast == text { toast = nil } }
+            }
+        }
+    }
     func copy(_ text: String) {
         let board = NSPasteboard.general; board.clearContents(); board.setString(text, forType: .string)
         board.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
         board.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         let change = board.changeCount; pasteboardChange = change
-        status = "已复制，\(clipboardSeconds) 秒后清除"
+        notify("已复制，\(clipboardSeconds) 秒后自动清除")
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(clipboardSeconds)) { if board.changeCount == change { board.clearContents() } }
     }
     func password(_ e: Entry) throws -> String { guard let vault else { throw VaultError.locked }; return try vault.secret(for: e).password }
