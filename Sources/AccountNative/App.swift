@@ -310,16 +310,15 @@ struct SplitWorkspaceView: View {
                 // Column 1: Collapsible Sleek Custom Sidebar
                 if !model.sidebarCollapsed {
                     sidebarColumn
-                        .frame(width: 226)
+                        .frame(width: 224)
                         .background(Theme.surfaceSubtle)
-                        .transition(.move(edge: .leading).combined(with: .opacity))
                     Divider()
                 }
 
-                // Column 2: Account List Column
+                // Column 2: Crisp Fixed-Width Account List Column
                 listColumn
-                    .frame(minWidth: 310, idealWidth: 340, maxWidth: 400)
-                    .background(Theme.canvas)
+                    .frame(width: 356)
+                    .background(Theme.surface)
 
                 Divider()
 
@@ -328,7 +327,6 @@ struct SplitWorkspaceView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.canvas)
             }
-            .animation(Theme.springSnappy, value: model.sidebarCollapsed)
 
             // Minimal refined bottom bar
             Divider()
@@ -358,7 +356,7 @@ struct SplitWorkspaceView: View {
             HStack {
                 Spacer()
                 Button {
-                    withAnimation(Theme.springSnappy) { model.sidebarCollapsed = true }
+                    model.sidebarCollapsed = true
                 } label: {
                     Image(systemName: "sidebar.left")
                 }
@@ -429,7 +427,7 @@ struct SplitWorkspaceView: View {
             HStack(alignment: .center, spacing: 8) {
                 if model.sidebarCollapsed {
                     Button {
-                        withAnimation(Theme.springSnappy) { model.sidebarCollapsed = false }
+                        model.sidebarCollapsed = false
                     } label: {
                         Image(systemName: "sidebar.left")
                     }
@@ -691,26 +689,26 @@ struct AccountRowView: View {
     @State private var hovered = false
 
     var body: some View {
-        HStack(spacing: 11) {
+        HStack(spacing: 12) {
             SiteIcon(entry: entry, size: 38)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     Text(entry.title)
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.primary)
                         .lineLimit(1)
                     if entry.favorite {
                         Image(systemName: "star.fill")
-                            .font(.system(size: 9))
+                            .font(.system(size: 10))
                             .foregroundStyle(.orange)
                     }
                 }
                 Text(entry.username.isEmpty ? (Site.url(entry.url)?.host ?? "未设置账号") : entry.username)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(Color.primary.opacity(0.68))
                     .lineLimit(1)
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: 6)
             if hovered {
                 HStack(spacing: 2) {
                     if !entry.username.isEmpty {
@@ -722,25 +720,24 @@ struct AccountRowView: View {
                         .buttonStyle(IconActionButtonStyle())
                         .help("快速复制密码")
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
             } else if let host = Site.url(entry.url)?.host {
                 Text(host)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(Color.primary.opacity(0.48))
                     .lineLimit(1)
-                    .frame(maxWidth: 92, alignment: .trailing)
+                    .frame(maxWidth: 104, alignment: .trailing)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
         .background {
             if isSelected {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(Theme.surface)
-                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.accent.opacity(0.55), lineWidth: 1.2))
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Theme.accent.opacity(0.10))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.accent.opacity(0.45), lineWidth: 1))
             } else if hovered {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(Theme.surface.opacity(0.65))
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.04))
             }
         }
         .contentShape(Rectangle())
@@ -762,12 +759,14 @@ struct SiteIcon: View {
         Group {
             if let data = entry.icon, let image = IconCache.image(for: entry.id, data: data) {
                 Image(nsImage: image)
+                    .interpolation(.high)
+                    .antialiased(true)
                     .resizable()
                     .scaledToFit()
-                    .padding(size * 0.16)
+                    .padding(size * 0.14)
                     .frame(width: size, height: size)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.8))
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
             } else {
                 Text(String(entry.title.prefix(1)).uppercased())
                     .font(.system(size: size * 0.44, weight: .bold, design: .rounded))
