@@ -7,9 +7,16 @@ import Security
 final class BridgeServer: @unchecked Sendable {
     weak var model: AppModel?
     private var descriptor: Int32 = -1
+    private var lockFd: Int32 = -1
     private var path = ""
     private var nonces: [String:Date] = [:]
     init(model:AppModel) { self.model = model }
+    func stop() {
+        if descriptor >= 0 { close(descriptor); descriptor = -1 }
+        if !path.isEmpty { unlink(path) }
+        if lockFd >= 0 { flock(lockFd, LOCK_UN); close(lockFd); lockFd = -1 }
+    }
+    deinit { stop() }
     @MainActor func start() {
         guard let model else { return }
         signal(SIGPIPE,SIG_IGN)
@@ -18,13 +25,14 @@ final class BridgeServer: @unchecked Sendable {
         // Exclusive flock prevents another application instance from replacing the socket.
         let lock = open(model.root.appendingPathComponent("bridge.lock").path,O_CREAT | O_RDWR,0o600)
         guard lock >= 0, flock(lock,LOCK_EX | LOCK_NB) == 0 else { if lock >= 0 { close(lock) }; return }
+        lockFd = lock
         descriptor = socket(AF_UNIX,SOCK_STREAM,0)
-        guard descriptor >= 0 else { close(lock); return }
+        guard descriptor >= 0 else { stop(); return }
         unlink(path)
         var addr = sockaddr_un(); addr.sun_family = sa_family_t(AF_UNIX); addr.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
         withUnsafeMutableBytes(of:&addr.sun_path) { bytes in bytes.copyBytes(from:Array(path.utf8)+[0]) }
         let result = withUnsafePointer(to:&addr) { $0.withMemoryRebound(to:sockaddr.self,capacity:1) { bind(descriptor,$0,socklen_t(MemoryLayout<sockaddr_un>.size)) } }
-        guard result == 0 else { close(descriptor); close(lock); return }
+        guard result == 0 else { stop(); return }
         chmod(path,0o600); listen(descriptor,4)
         let server = descriptor
         DispatchQueue.global(qos:.utility).async { [weak self] in
@@ -32,7 +40,6 @@ final class BridgeServer: @unchecked Sendable {
                 let client = accept(server,nil,nil); if client < 0 { break }
                 self?.handle(client); close(client)
             }
-            close(lock)
         }
     }
     private func handle(_ fd:Int32) {

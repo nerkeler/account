@@ -12,10 +12,11 @@ struct PeekHoldStyle: ButtonStyle {
 }
 
 struct PeekFieldCore: View {
+    var placeholder: String = ""
     @Binding var text: String
     @State private var peeking = false
     var body: some View {
-        SecureField("", text: $text)
+        SecureField(placeholder, text: $text)
             .overlay(alignment: .leading) {
                 if peeking && !text.isEmpty {
                     Text(text).lineLimit(1)

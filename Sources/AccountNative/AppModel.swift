@@ -50,10 +50,13 @@ import Security
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown,.leftMouseDown,.mouseMoved,.scrollWheel], handler: { [weak self] event in
             self?.lastActivity = Date(); return event
         }) { monitors.append(monitor) }
-        NotificationCenter.default.addObserver(forName:NSApplication.willTerminateNotification,object:nil,queue:.main) { [weak self] _ in MainActor.assumeIsolated { self?.lock() } }
+        NotificationCenter.default.addObserver(forName:NSApplication.willTerminateNotification,object:nil,queue:.main) { [weak self] _ in MainActor.assumeIsolated { self?.lock(); Runtime.shared.bridge?.stop() } }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.lock() } }
         DistributedNotificationCenter.default().addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.lock() } }
     }
+    var activeCount: Int { entries.filter { !$0.deleted }.count }
+    var favoriteCount: Int { entries.filter { !$0.deleted && $0.favorite }.count }
+    var trashCount: Int { entries.filter { $0.deleted }.count }
     var filtered: [Entry] {
         entries.filter { e in
             (collection == "回收站" ? e.deleted : !e.deleted) &&
@@ -202,7 +205,12 @@ enum DeviceKey {
         SecItemDelete(query as CFDictionary)
         var add = query; add[kSecValueData as String] = data; add[kSecAttrAccessControl as String] = access
         let result = SecItemAdd(add as CFDictionary, nil)
-        guard result == errSecSuccess else { throw VaultError.invalid("保存设备密钥失败（\(result)）：\(SecCopyErrorMessageString(result,nil) as String? ?? "请检查应用签名与 Touch ID 设置")") }
+        guard result == errSecSuccess else {
+            if result == errSecMissingEntitlement {
+                throw VaultError.invalid("当前为本机临时签名构建，macOS 禁止访问 Data Protection Keychain（-34018）。如需启用 Touch ID，请使用有效 Apple 开发者证书及 Keychain 权限重新签名。")
+            }
+            throw VaultError.invalid("保存设备密钥失败（\(result)）：\(SecCopyErrorMessageString(result,nil) as String? ?? "请检查应用签名与 Touch ID 设置")")
+        }
     }
     static func read(id: String) throws -> Data {
         let context = LAContext(); context.localizedReason = "解锁 Account Native 密码库"

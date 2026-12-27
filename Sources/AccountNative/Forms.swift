@@ -6,7 +6,30 @@ struct SheetFrame<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
     @Environment(\.dismiss) var dismiss
-    var body: some View { VStack(alignment:.leading,spacing:20) { HStack { Text(title).font(.title2.bold()); Spacer(); Button { dismiss() } label: { Image(systemName:"xmark") }.buttonStyle(.plain).keyboardShortcut(.cancelAction) }; content }.padding(28).frame(width:550) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(title).font(.title2.bold())
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, 28).padding(.top, 24).padding(.bottom, 14)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) { content }
+                    .padding(28)
+            }
+            .scrollIndicators(.automatic)
+        }
+        .frame(width: 560)
+        .frame(maxHeight: 680)
+    }
 }
 struct CreateView: View {
     @EnvironmentObject var model: AppModel
@@ -37,7 +60,15 @@ struct EditView: View {
             Form {
                 TextField("网站名称",text:$item.title)
                 TextField("账号",text:$item.username)
-                LabeledContent("密码") { HStack { PeekFieldCore(text:$password); Button("生成") { model.perform { password = try Crypto.password() } } } }
+                LabeledContent("密码") {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack { PeekFieldCore(text: $password); Button("生成") { model.perform { password = try Crypto.password() } } }
+                        if !password.isEmpty {
+                            let info = Theme.strength(password)
+                            Text("强度：\(info.label)").font(.caption2).foregroundStyle(info.color)
+                        }
+                    }
+                }
                 TextField("官网",text:$item.url,prompt:Text("https://example.com"))
                 TextField("标签",text:$item.tags,prompt:Text("用逗号分隔"))
             }.textFieldStyle(.roundedBorder)
@@ -174,33 +205,103 @@ struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @State var health = ""
     var body: some View {
-        SheetFrame(title:"设置") {
-            Form {
-                Picker("闲置锁定",selection:$model.lockMinutes) { Text("1 分钟").tag(1); Text("5 分钟").tag(5); Text("15 分钟").tag(15) }
-                Picker("剪贴板清理",selection:$model.clipboardSeconds) { Text("15 秒").tag(15); Text("30 秒").tag(30); Text("60 秒").tag(60) }
+        SheetFrame(title: "设置") {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("安全与自动锁定", systemImage: "lock.shield").font(.headline)
+                Form {
+                    Picker("闲置锁定", selection: $model.lockMinutes) { Text("1 分钟").tag(1); Text("5 分钟").tag(5); Text("15 分钟").tag(15) }
+                    Picker("剪贴板清理", selection: $model.clipboardSeconds) { Text("15 秒").tag(15); Text("30 秒").tag(30); Text("60 秒").tag(60) }
+                }
+                HStack(spacing: 8) {
+                    Button("修改主密码…") { model.sheet = .changePassword }
+                    Button("启用 Touch ID") { model.enableTouchID() }
+                    Button("关闭 Touch ID") { if let v = model.vault { DeviceKey.remove(id: v.envelope.id.uuidString); model.status = "已移除设备快捷解锁密钥" } }
+                }
             }
-            HStack { Button("修改主密码…") { model.sheet = .changePassword }; Button("启用 Touch ID") { model.enableTouchID() }; Button("关闭 Touch ID") { if let v = model.vault { DeviceKey.remove(id:v.envelope.id.uuidString); model.status = "已移除设备快捷解锁密钥" } } }
-            Divider()
-            Button("连接与权限：Touch ID、辅助功能、浏览器扩展…") { model.sheet = .integrations }
-            Toggle("允许 Chrome / Edge 请求填充（每次需在本机确认）",isOn:$model.enableBridge)
-            Text("需安装随附扩展及 Native Messaging 清单。全局快捷键 ⌃⌥Space 打开快速查找。桌面模拟输入需要辅助功能权限。").font(.caption).foregroundStyle(.secondary)
-            Divider()
-            HStack { Button("离线检查密码") { model.perform { var counts: [String:Int] = [:]; var weak = 0; for e in model.entries where !e.deleted { let p = try model.password(e); counts[p,default:0] += 1; if p.count < 12 { weak += 1 } }; health = "少于 12 字符：\(weak) 条；重复密码涉及：\(counts.values.filter { $0 > 1 }.reduce(0,+)) 条。未联网查询泄露库。" } }; Button("导出明文 CSV…") { model.exportCSV() } }
-            if !health.isEmpty { Text(health).font(.caption).foregroundStyle(.secondary) }
-            Text("网络仅由官网图标和手动 WebDAV 操作触发。配置不包含备份口令。Touch ID 的可用性取决于设备与应用签名。").font(.caption).foregroundStyle(.secondary)
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.cardBorder))
+
+            VStack(alignment: .leading, spacing: 10) {
+                Label("浏览器与系统集成", systemImage: "puzzlepiece.extension").font(.headline)
+                Button("连接与权限：Touch ID、辅助功能、浏览器扩展…") { model.sheet = .integrations }
+                Toggle("允许 Chrome / Edge 请求填充（每次需在本机确认）", isOn: $model.enableBridge)
+                Text("需安装随附扩展及 Native Messaging 清单。全局快捷键 ⌃⌥Space 打开快速查找。桌面模拟输入需要辅助功能权限。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.cardBorder))
+
+            VStack(alignment: .leading, spacing: 10) {
+                Label("离线工具与迁移", systemImage: "wrench.and.screwdriver").font(.headline)
+                HStack(spacing: 8) {
+                    Button("离线检查密码") {
+                        model.perform {
+                            var counts: [String: Int] = [:]; var weak = 0
+                            for e in model.entries where !e.deleted {
+                                let p = try model.password(e); counts[p, default: 0] += 1; if p.count < 12 { weak += 1 }
+                            }
+                            health = "少于 12 字符：\(weak) 条；重复密码涉及：\(counts.values.filter { $0 > 1 }.reduce(0, +)) 条。未联网查询泄露库。"
+                        }
+                    }
+                    Button("导出明文 CSV…") { model.exportCSV() }
+                }
+                if !health.isEmpty { Text(health).font(.caption).foregroundStyle(.secondary) }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.cardBorder))
+
+            Text("网络仅由官网图标和手动 WebDAV 操作触发。配置不包含备份口令。Touch ID 的可用性取决于设备与应用签名。")
+                .font(.caption).foregroundStyle(.secondary)
         }.onDisappear { model.savePreferences() }
     }
 }
 struct QuickView: View {
     @EnvironmentObject var model: AppModel
     @State var search = ""
+    @FocusState private var focused: Bool
+    private var results: [Entry] {
+        model.entries.filter { e in
+            !e.deleted && (search.isEmpty || [e.title, e.username, e.url, e.tags, e.note].contains { $0.localizedCaseInsensitiveContains(search) })
+        }
+    }
     var body: some View {
-        SheetFrame(title:"快速查找") {
-            TextField("输入网站或账号",text:$search).textFieldStyle(.roundedBorder)
-            List(model.entries.filter { !$0.deleted && (search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.username.localizedCaseInsensitiveContains(search)) }) { entry in
-                HStack { SiteIcon(entry:entry); VStack(alignment:.leading) { Text(entry.title).font(.headline); Text(entry.username).foregroundStyle(.secondary) }; Spacer(); Button("复制密码") { model.perform { model.copy(try model.password(entry)); model.quick = false } }.buttonStyle(.bordered).controlSize(.small); Button("填充到原窗口") { model.perform { try Runtime.shared.autoType(entry:entry,model:model) } }.buttonStyle(.borderedProminent).controlSize(.small) }
-            }.frame(height:300)
+        SheetFrame(title: "快速查找") {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("输入网站、账号、网址或标签", text: $search)
+                    .textFieldStyle(.plain)
+                    .focused($focused)
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.cardBorder))
+
+            List(results) { entry in
+                HStack(spacing: 10) {
+                    SiteIcon(entry: entry, size: 34)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.title).font(.headline).lineLimit(1)
+                        Text(entry.username.isEmpty ? (Site.url(entry.url)?.host ?? "未设置账号") : entry.username)
+                            .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Button("复制密码") { model.perform { model.copy(try model.password(entry)); model.quick = false } }
+                        .buttonStyle(.bordered).controlSize(.small)
+                    Button("填充到原窗口") { model.perform { try Runtime.shared.autoType(entry: entry, model: model) } }
+                        .buttonStyle(.borderedProminent).controlSize(.small)
+                }.padding(.vertical, 3)
+            }.frame(height: 300)
             Text("桌面填充默认不按回车提交。确认目标窗口，焦点变化时会中止。").font(.caption).foregroundStyle(.secondary)
         }
+        .onAppear { focused = true }
     }
 }
