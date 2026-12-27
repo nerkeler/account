@@ -23,9 +23,19 @@ public struct Secret: Codable {
     public var history: [String] = []
     public init(password: String, history: [String] = []) { self.password = password; self.history = history }
 }
+public struct VaultProfile: Codable, Equatable {
+    public var subtitle: String = "独立身份 · 离线本机"
+    public var symbol: String = "lock.shield.fill"
+    public var colorIndex: Int = 0
+    public var avatar: Data? = nil
+    public init(subtitle: String = "独立身份 · 离线本机", symbol: String = "lock.shield.fill", colorIndex: Int = 0, avatar: Data? = nil) {
+        self.subtitle = subtitle; self.symbol = symbol; self.colorIndex = colorIndex; self.avatar = avatar
+    }
+}
 public struct Payload: Codable {
     public var name: String
     public var entries: [Entry]
+    public var profile: VaultProfile? = nil
 }
 public struct Envelope: Codable {
     public var format: String = "account-native"
@@ -47,6 +57,7 @@ public final class Vault {
     public var isUnlocked: Bool { stateLock.withLock { key != nil && payload != nil } }
     public var entries: [Entry] { stateLock.withLock { payload?.entries ?? [] } }
     public var name: String { stateLock.withLock { payload?.name ?? "已锁定的密码库" } }
+    public var profile: VaultProfile { stateLock.withLock { payload?.profile ?? VaultProfile() } }
     private init(location: URL, envelope: Envelope) { self.location = location; self.envelope = envelope }
     public static func read(_ url: URL) throws -> Vault {
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
@@ -125,6 +136,24 @@ public final class Vault {
             updated.secret = try Crypto.seal(encoder.encode(Secret(password: password, history: Array(history.prefix(5)))), key: key, context: "\(envelope.id)|\(updated.id)|secret-v1")
             if let index = payload?.entries.firstIndex(where: { $0.id == entry.id }) { payload?.entries[index] = updated }
             else { payload?.entries.append(updated) }
+            do { try save() } catch { payload = old; throw error }
+        }
+    }
+    public func updateProfile(name: String, profile: VaultProfile) throws {
+        try stateLock.withLock {
+            let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmedSubtitle = profile.subtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedName.isEmpty, trimmedName.count <= 64, trimmedSubtitle.count <= 80 else {
+                throw VaultError.invalid("身份名称或简介长度无效。")
+            }
+            if let avatar = profile.avatar {
+                guard avatar.count <= 2 * 1024 * 1024 else { throw VaultError.invalid("头像图片不能超过 2 MB。") }
+            }
+            guard let old = payload else { throw VaultError.locked }
+            var cleaned = profile
+            cleaned.subtitle = trimmedSubtitle.isEmpty ? "独立身份 · 离线本机" : trimmedSubtitle
+            payload?.name = trimmedName
+            payload?.profile = cleaned
             do { try save() } catch { payload = old; throw error }
         }
     }

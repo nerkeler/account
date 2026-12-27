@@ -693,3 +693,199 @@ struct QuickView: View {
         .onAppear { focused = true }
     }
 }
+
+struct VaultAvatarView: View {
+    let profile: VaultProfile
+    var size: CGFloat = 36
+
+    var body: some View {
+        let pair = Theme.iconPalettes[abs(profile.colorIndex) % Theme.iconPalettes.count]
+        Group {
+            if let data = profile.avatar, let img = NSImage(data: data) {
+                Image(nsImage: img)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.8))
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                        .fill(LinearGradient(colors: [pair.0, pair.1], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Image(systemName: profile.symbol.isEmpty ? "lock.shield.fill" : profile.symbol)
+                        .font(.system(size: size * 0.44, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: size, height: size)
+                .overlay(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 0.8))
+            }
+        }
+    }
+}
+
+struct VaultProfileCard: View {
+    let name: String
+    let profile: VaultProfile
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                VaultAvatarView(profile: profile, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.callout.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                    Text(profile.subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Image(systemName: "pencil")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(hovered ? Theme.accent : Color.secondary)
+                    .opacity(hovered ? 1.0 : 0.65)
+            }
+            .padding(10)
+            .background(Theme.surface.opacity(hovered ? 0.96 : 0.72), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(hovered ? Theme.accent.opacity(0.45) : Theme.border, lineWidth: hovered ? 1.0 : 0.8))
+        }
+        .buttonStyle(.plain)
+        .help("点击自定义身份资料与头像")
+        .animation(.easeOut(duration: 0.14), value: hovered)
+        .onHover { hovered = $0 }
+    }
+}
+
+struct ProfileView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var name = ""
+    @State private var profile = VaultProfile()
+
+    private let symbols = [
+        "lock.shield.fill", "person.fill", "briefcase.fill", "star.fill",
+        "laptopcomputer", "sparkles", "globe.asia.australia.fill", "key.fill",
+        "house.fill", "heart.fill", "bolt.fill", "crown.fill"
+    ]
+
+    var body: some View {
+        SheetFrame(title: "自定义身份资料", icon: "person.crop.circle.badge.checkmark", subtitle: "修改身份名称、简介与个性化图标，全部加密保存在本机密码库中", idealHeight: 590) {
+            ElevatedCard(padding: 18) {
+                HStack(spacing: 16) {
+                    VaultAvatarView(profile: profile, size: 64)
+                        .shadow(color: Color.black.opacity(0.12), radius: 8, x: 0, y: 4)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(name.trimmingCharacters(in: .whitespaces).isEmpty ? "未命名身份" : name)
+                            .font(.title3.bold())
+                            .lineLimit(1)
+                        Text(profile.subtitle.trimmingCharacters(in: .whitespaces).isEmpty ? "独立身份 · 离线本机" : profile.subtitle)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        HStack(spacing: 8) {
+                            Button("上传头像图片…") { chooseAvatar() }
+                                .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                            if profile.avatar != nil {
+                                Button("恢复图标模式") { withAnimation(Theme.springSnappy) { profile.avatar = nil } }
+                                    .buttonStyle(SecondaryPillButtonStyle(compact: true, destructive: true))
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
+                    Spacer()
+                }
+            }
+
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    LabeledField(title: "身份名称", hint: "例如：个人空间、工作账号") {
+                        StyledInput(placeholder: "输入身份名称", text: $name)
+                    }
+                    LabeledField(title: "个人简介 / 标签", hint: "显示在侧边栏身份名称下方") {
+                        StyledInput(placeholder: "独立身份 · 离线本机", text: $profile.subtitle)
+                    }
+                }
+            }
+
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    LabeledField(title: "主题配色") {
+                        HStack(spacing: 10) {
+                            ForEach(0..<Theme.iconPalettes.count, id: \.self) { idx in
+                                let pair = Theme.iconPalettes[idx]
+                                Button {
+                                    withAnimation(Theme.springSnappy) {
+                                        profile.avatar = nil
+                                        profile.colorIndex = idx
+                                    }
+                                } label: {
+                                    Circle()
+                                        .fill(LinearGradient(colors: [pair.0, pair.1], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                        .frame(width: 28, height: 28)
+                                        .overlay(
+                                            Circle().strokeBorder(Color.white, lineWidth: profile.avatar == nil && profile.colorIndex == idx ? 2.5 : 0)
+                                        )
+                                        .overlay(
+                                            Circle().strokeBorder(Theme.accent, lineWidth: profile.avatar == nil && profile.colorIndex == idx ? 1.5 : 0).padding(-3)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    LabeledField(title: "精选图标") {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
+                            ForEach(symbols, id: \.self) { sym in
+                                let active = profile.avatar == nil && profile.symbol == sym
+                                Button {
+                                    withAnimation(Theme.springSnappy) {
+                                        profile.avatar = nil
+                                        profile.symbol = sym
+                                    }
+                                } label: {
+                                    Image(systemName: sym)
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(active ? Theme.accent : .secondary)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 36)
+                                        .background(active ? Theme.accent.opacity(0.14) : Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(active ? Theme.accent.opacity(0.55) : Theme.border, lineWidth: active ? 1.2 : 0.8))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button { model.saveProfile(name: name, profile: profile) } label: {
+                    Label("保存身份资料", systemImage: "checkmark")
+                }
+                .buttonStyle(PrimaryPillButtonStyle(compact: true))
+                .keyboardShortcut(.defaultAction)
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .onAppear {
+            name = model.vault?.name ?? ""
+            profile = model.profile
+        }
+    }
+
+    private func chooseAvatar() {
+        let panel = NSOpenPanel(); panel.allowedContentTypes = [.png, .jpeg, .image]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.perform {
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size < 2 * 1024 * 1024 else { throw VaultError.invalid("头像不能超过 2 MB。") }
+            let raw = try Data(contentsOf: url)
+            guard let source = CGImageSourceCreateWithData(raw as CFData, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 256] as CFDictionary),
+                  let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+                throw VaultError.invalid("不是支持的图片格式。")
+            }
+            profile.avatar = png
+        }
+    }
+}
+

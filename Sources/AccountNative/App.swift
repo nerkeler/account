@@ -20,6 +20,9 @@ import VaultCore
             CommandMenu("密码库") {
                 Button("立即锁定") { model.lock() }.keyboardShortcut("l", modifiers: [.command, .shift])
                 Button("快速查找") { model.quick.toggle() }.keyboardShortcut("k")
+                Button(model.sidebarCollapsed ? "显示侧边栏" : "折叠侧边栏") {
+                    withAnimation(Theme.springSnappy) { model.sidebarCollapsed.toggle() }
+                }.keyboardShortcut("s", modifiers: [.command, .option]).disabled(!model.unlocked || model.tableMode)
                 Divider()
                 Button("导入 CSV…") { model.pickImport() }.disabled(!model.unlocked)
                 Button("导出 CSV…") { model.exportCSV() }.disabled(!model.unlocked)
@@ -96,6 +99,7 @@ struct RootView: View {
                 case .importer: ImportView()
                 case .legacy: LegacyView()
                 case .changePassword: ChangePasswordView()
+                case .profile: ProfileView()
                 }
             }.environmentObject(model)
         }
@@ -288,16 +292,11 @@ struct UnlockView: View {
 struct WorkspaceView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        ZStack {
-            if model.tableMode {
-                FullTableView()
-                    .transition(.opacity.combined(with: .scale(scale: 0.99)))
-            } else {
-                SplitWorkspaceView()
-                    .transition(.opacity.combined(with: .scale(scale: 0.99)))
-            }
+        if model.tableMode {
+            FullTableView()
+        } else {
+            SplitWorkspaceView()
         }
-        .animation(Theme.springSmooth, value: model.tableMode)
     }
 }
 
@@ -308,12 +307,14 @@ struct SplitWorkspaceView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                // Column 1: Sleek Custom Sidebar
-                sidebarColumn
-                    .frame(width: 224)
-                    .background(Theme.surfaceSubtle)
-
-                Divider()
+                // Column 1: Collapsible Sleek Custom Sidebar
+                if !model.sidebarCollapsed {
+                    sidebarColumn
+                        .frame(width: 226)
+                        .background(Theme.surfaceSubtle)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                    Divider()
+                }
 
                 // Column 2: Account List Column
                 listColumn
@@ -327,6 +328,7 @@ struct SplitWorkspaceView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.canvas)
             }
+            .animation(Theme.springSnappy, value: model.sidebarCollapsed)
 
             // Minimal refined bottom bar
             Divider()
@@ -352,30 +354,27 @@ struct SplitWorkspaceView: View {
 
     private var sidebarColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Top traffic-light breathing space
-            Spacer().frame(height: 36)
-
-            // Vault Identity Badge
-            HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(LinearGradient(colors: [Theme.accent, Theme.accentDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 34, height: 34)
-                    Image(systemName: "lock.shield.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(model.vault?.name ?? "密码库").font(.callout.weight(.semibold)).lineLimit(1)
-                    Text("独立身份 · 离线本机").font(.caption2).foregroundStyle(.secondary)
-                }
+            // Top bar with traffic-light breathing space & collapse toggle
+            HStack {
                 Spacer()
+                Button {
+                    withAnimation(Theme.springSnappy) { model.sidebarCollapsed = true }
+                } label: {
+                    Image(systemName: "sidebar.left")
+                }
+                .buttonStyle(IconActionButtonStyle())
+                .help("折叠侧边栏 (⌥⌘S)")
             }
-            .padding(10)
-            .background(Theme.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.8))
             .padding(.horizontal, 12)
-            .padding(.bottom, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+
+            // Interactive Vault Identity Profile Card
+            VaultProfileCard(name: model.vault?.name ?? "密码库", profile: model.profile) {
+                model.sheet = .profile
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 16)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -428,6 +427,15 @@ struct SplitWorkspaceView: View {
         VStack(spacing: 0) {
             // Header
             HStack(alignment: .center, spacing: 8) {
+                if model.sidebarCollapsed {
+                    Button {
+                        withAnimation(Theme.springSnappy) { model.sidebarCollapsed = false }
+                    } label: {
+                        Image(systemName: "sidebar.left")
+                    }
+                    .buttonStyle(IconActionButtonStyle())
+                    .help("展开侧边栏 (⌥⌘S)")
+                }
                 Text(model.collection)
                     .font(.title3.bold())
                 Text("\(model.filtered.count)")
@@ -457,7 +465,7 @@ struct SplitWorkspaceView: View {
                 .help("新建账号 (⌘N)")
             }
             .padding(.horizontal, 16)
-            .padding(.top, 16)
+            .padding(.top, model.sidebarCollapsed ? 32 : 16)
             .padding(.bottom, 10)
 
             ModernSearchField(placeholder: "搜索网站、账号、标签或备注", text: $model.query)
@@ -544,7 +552,7 @@ struct SplitWorkspaceView: View {
 
                 Spacer()
 
-                Button { withAnimation(Theme.springSmooth) { model.tableMode = true } } label: {
+                Button { model.tableMode = true } label: {
                     Label("表格视图", systemImage: "tablecells")
                 }
                 .buttonStyle(SecondaryPillButtonStyle(compact: true))
@@ -1086,7 +1094,7 @@ struct FullTableView: View {
                 .labelsHidden()
                 .frame(width: 260)
 
-                Button { withAnimation(Theme.springSmooth) { model.tableMode = false } } label: {
+                Button { model.tableMode = false } label: {
                     Label("三栏视图", systemImage: "sidebar.left")
                 }.buttonStyle(SecondaryPillButtonStyle(compact: true))
 

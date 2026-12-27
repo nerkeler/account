@@ -49,6 +49,13 @@ extension VaultTests {
         var delMid = orderVault.entries[1]; delMid.deleted = true; try orderVault.updateMetadata(delMid)
         try orderVault.move(b.id, by: -1)
         XCTAssertEqual(orderVault.entries.filter { !$0.deleted }.map(\.id), [b.id, a.id])
+        try orderVault.updateProfile(name: "工作身份", profile: VaultProfile(subtitle: "主力工作库", symbol: "briefcase.fill", colorIndex: 2, avatar: nil))
+        let reopenedProfile = try Vault.read(orderVault.location)
+        try reopenedProfile.unlock(pass)
+        XCTAssertEqual(reopenedProfile.name, "工作身份")
+        XCTAssertEqual(reopenedProfile.profile.subtitle, "主力工作库")
+        XCTAssertEqual(reopenedProfile.profile.symbol, "briefcase.fill")
+        XCTAssertEqual(reopenedProfile.profile.colorIndex, 2)
     }
     func testURLAndDAVValidation() throws {
         XCTAssertTrue(Site.matches("example.com/login","https://example.com"))

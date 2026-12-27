@@ -28,6 +28,8 @@ import Security
     @Published var dav = DAVConfig()
     @Published var lastBackup: Date?
     @Published var tableMode = false
+    @Published var sidebarCollapsed = false
+    @Published var profile = VaultProfile()
     @Published var lockMinutes = 5
     @Published var clipboardSeconds = 30
     @Published var quick = false
@@ -41,7 +43,7 @@ import Security
     private var toastTask: Task<Void, Never>?
     let root: URL
     var unlocked: Bool { vault?.isUnlocked == true }
-    enum Sheet: String, Identifiable { case create, edit, generator, backup, settings, importer, legacy, changePassword, integrations; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case create, edit, generator, backup, settings, importer, legacy, changePassword, integrations, profile; var id: String { rawValue } }
     init() {
         if let index = CommandLine.arguments.firstIndex(of: "--data-dir"), CommandLine.arguments.indices.contains(index+1) {
             root = URL(fileURLWithPath: CommandLine.arguments[index+1], isDirectory: true)
@@ -102,6 +104,7 @@ import Security
     }
     func rememberIdentity() {
         guard let v = vault else { return }
+        profile = v.profile
         aliases[v.location.lastPathComponent] = v.name
         try? Vault.atomicWrite(JSONEncoder().encode(aliases),to:root.appendingPathComponent("identity-labels.json"))
         let configURL = root.appendingPathComponent("config-\(v.envelope.id).json")
@@ -149,13 +152,23 @@ import Security
             }
         }
     }
+    func saveProfile(name: String, profile newProfile: VaultProfile) {
+        perform {
+            guard let vault else { throw VaultError.locked }
+            try vault.updateProfile(name: name, profile: newProfile)
+            self.profile = vault.profile
+            rememberIdentity()
+            sheet = nil
+            notify("身份资料已更新")
+        }
+    }
     func refresh() {
         entries = vault?.entries ?? []
         recomputeCountsAndIndex()
     }
     func lock() {
         epoch += 1
-        vault?.lock(); vault = nil; entries = []; entryByID = [:]; filtered = []; activeCount = 0; favoriteCount = 0; trashCount = 0; selected = nil; query = ""; imports = ImportResult(); editing = nil; sheet = nil; quick = false
+        vault?.lock(); vault = nil; entries = []; entryByID = [:]; filtered = []; activeCount = 0; favoriteCount = 0; trashCount = 0; selected = nil; query = ""; imports = ImportResult(); editing = nil; sheet = nil; quick = false; profile = VaultProfile()
         if pasteboardChange == NSPasteboard.general.changeCount { NSPasteboard.general.clearContents() }
         pasteboardChange = nil; collection = "全部账号"; enableBridge = false; status = "密码库已锁定"
     }
