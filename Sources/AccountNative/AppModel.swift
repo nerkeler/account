@@ -7,12 +7,17 @@ import Security
 @MainActor final class AppModel: ObservableObject {
     @Published var vault: Vault?
     @Published var entries: [Entry] = []
+    @Published private(set) var filtered: [Entry] = []
+    @Published private(set) var activeCount = 0
+    @Published private(set) var favoriteCount = 0
+    @Published private(set) var trashCount = 0
+    private var entryByID: [UUID: Entry] = [:]
     @Published var files: [URL] = []
     @Published var aliases: [String:String] = [:]
     @Published var selectedFile: URL?
     @Published var selected: UUID?
-    @Published var query = ""
-    @Published var collection = "全部账号"
+    @Published var query = "" { didSet { if query != oldValue { recomputeFiltered() } } }
+    @Published var collection = "全部账号" { didSet { if collection != oldValue { recomputeFiltered() } } }
     @Published var error: String?
     @Published var status = "所有数据仅保存在本机"
     @Published var toast: String?
@@ -56,17 +61,45 @@ import Security
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.lock() } }
         DistributedNotificationCenter.default().addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in Task { @MainActor in self?.lock() } }
     }
-    var activeCount: Int { entries.filter { !$0.deleted }.count }
-    var favoriteCount: Int { entries.filter { !$0.deleted && $0.favorite }.count }
-    var trashCount: Int { entries.filter { $0.deleted }.count }
-    var filtered: [Entry] {
-        entries.filter { e in
-            (collection == "回收站" ? e.deleted : !e.deleted) &&
-            (collection != "收藏" || e.favorite) &&
-            (query.isEmpty || [e.title,e.username,e.url,e.note,e.tags].contains { $0.localizedCaseInsensitiveContains(query) })
+    var current: Entry? {
+        guard let selected, let entry = entryByID[selected] else { return nil }
+        return (collection == "回收站" ? entry.deleted : !entry.deleted) ? entry : nil
+    }
+    private func recomputeCountsAndIndex() {
+        var active = 0, fav = 0, trash = 0
+        var map: [UUID: Entry] = [:]
+        map.reserveCapacity(entries.count)
+        for e in entries {
+            map[e.id] = e
+            if e.deleted { trash += 1 }
+            else { active += 1; if e.favorite { fav += 1 } }
+        }
+        entryByID = map
+        activeCount = active
+        favoriteCount = fav
+        trashCount = trash
+        recomputeFiltered()
+    }
+    private func recomputeFiltered() {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isTrash = collection == "回收站"
+        let isFav = collection == "收藏"
+        filtered = entries.filter { e in
+            (isTrash ? e.deleted : !e.deleted) &&
+            (!isFav || e.favorite) &&
+            (q.isEmpty ||
+             e.title.localizedCaseInsensitiveContains(q) ||
+             e.username.localizedCaseInsensitiveContains(q) ||
+             e.url.localizedCaseInsensitiveContains(q) ||
+             e.tags.localizedCaseInsensitiveContains(q) ||
+             e.note.localizedCaseInsensitiveContains(q))
+        }
+        if let selected, !filtered.contains(where: { $0.id == selected }) {
+            self.selected = filtered.first?.id
+        } else if selected == nil {
+            selected = filtered.first?.id
         }
     }
-    var current: Entry? { filtered.first { $0.id == selected } }
     func rememberIdentity() {
         guard let v = vault else { return }
         aliases[v.location.lastPathComponent] = v.name
@@ -116,10 +149,13 @@ import Security
             }
         }
     }
-    func refresh() { entries = vault?.entries ?? []; if selected == nil || !entries.contains(where: { $0.id == selected }) { selected = filtered.first?.id } }
+    func refresh() {
+        entries = vault?.entries ?? []
+        recomputeCountsAndIndex()
+    }
     func lock() {
         epoch += 1
-        vault?.lock(); vault = nil; entries = []; selected = nil; query = ""; imports = ImportResult(); editing = nil; sheet = nil; quick = false
+        vault?.lock(); vault = nil; entries = []; entryByID = [:]; filtered = []; activeCount = 0; favoriteCount = 0; trashCount = 0; selected = nil; query = ""; imports = ImportResult(); editing = nil; sheet = nil; quick = false
         if pasteboardChange == NSPasteboard.general.changeCount { NSPasteboard.general.clearContents() }
         pasteboardChange = nil; collection = "全部账号"; enableBridge = false; status = "密码库已锁定"
     }

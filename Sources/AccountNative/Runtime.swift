@@ -27,6 +27,10 @@ import VaultCore
             let directory = CommandLine.arguments[index+1]
             Task { await captureSuite(directory,model:model) }
         }
+        if let index = CommandLine.arguments.firstIndex(of:"--snapshot-suite"), CommandLine.arguments.indices.contains(index+1), CommandLine.arguments.contains("--demo") {
+            let directory = CommandLine.arguments[index+1]
+            Task { await snapshotSuite(directory, model: model) }
+        }
         if let index = CommandLine.arguments.firstIndex(of:"--snapshot"), CommandLine.arguments.indices.contains(index+1) {
             let path = CommandLine.arguments[index+1]
             DispatchQueue.main.asyncAfter(deadline:.now()+3) { self.snapshot(path) }
@@ -145,6 +149,35 @@ import VaultCore
                 do { try task.run(); task.waitUntilExit(); print("CAPTURE \(state): \(task.terminationStatus)") } catch { print("Capture unavailable") }
             }
         }
+    }
+    func snapshotSuite(_ directory: String, model: AppModel) async {
+        try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let states: [(String, () -> Void)] = [
+            ("main", { model.sheet = nil; model.quick = false; model.tableMode = false; NSApp.appearance = NSAppearance(named: .aqua) }),
+            ("dark", { model.sheet = nil; model.quick = false; model.tableMode = false; NSApp.appearance = NSAppearance(named: .darkAqua) }),
+            ("table", { model.sheet = nil; model.quick = false; model.tableMode = true; NSApp.appearance = NSAppearance(named: .aqua) }),
+            ("edit", { model.tableMode = false; model.quick = false; model.editing = model.current; model.sheet = .edit; NSApp.appearance = NSAppearance(named: .aqua) }),
+            ("settings", { model.sheet = .settings }),
+            ("backup", { model.sheet = .backup }),
+            ("integrations", { model.sheet = .integrations }),
+            ("generator", { model.sheet = .generator }),
+            ("legacy", { model.sheet = .legacy }),
+            ("quick", { model.sheet = nil; model.quick = true }),
+            ("locked", { model.sheet = nil; model.quick = false; model.lock(); NSApp.appearance = NSAppearance(named: .aqua) })
+        ]
+        for (name, apply) in states {
+            apply()
+            try? await Task.sleep(nanoseconds: 650_000_000)
+            let target = NSApp.windows.last(where: { $0.isVisible && $0.isSheet && $0.contentView != nil })
+                ?? NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })
+            if let view = target?.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                if let data = rep.representation(using: .png, properties: [:]) {
+                    try? data.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+                }
+            }
+        }
+        try? "DONE".write(to: URL(fileURLWithPath: directory).appendingPathComponent("done.txt"), atomically: true, encoding: .utf8)
     }
     func snapshot(_ path:String) {
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }), let view = window.contentView,

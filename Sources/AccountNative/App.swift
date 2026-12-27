@@ -114,18 +114,24 @@ struct UnlockView: View {
             // Left atmospheric hero panel
             ZStack {
                 LinearGradient(colors: [Theme.heroTop, Theme.heroBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Circle()
-                    .fill(Theme.accent.opacity(scheme == .dark ? 0.16 : 0.12))
-                    .frame(width: 420, height: 420)
-                    .blur(radius: 90)
-                    .offset(x: pulse ? -50 : -110, y: pulse ? -120 : -80)
-                    .animation(.easeInOut(duration: 7).repeatForever(autoreverses: true), value: pulse)
-                Circle()
-                    .fill(Color.cyan.opacity(scheme == .dark ? 0.10 : 0.08))
-                    .frame(width: 340, height: 340)
-                    .blur(radius: 85)
-                    .offset(x: pulse ? 120 : 70, y: pulse ? 140 : 190)
-                    .animation(.easeInOut(duration: 8.5).repeatForever(autoreverses: true), value: pulse)
+                RadialGradient(
+                    colors: [Theme.accent.opacity(scheme == .dark ? 0.22 : 0.16), .clear],
+                    center: .center,
+                    startRadius: 10,
+                    endRadius: 240
+                )
+                .frame(width: 480, height: 480)
+                .offset(x: pulse ? -50 : -110, y: pulse ? -130 : -80)
+                .animation(.easeInOut(duration: 7).repeatForever(autoreverses: true), value: pulse)
+                RadialGradient(
+                    colors: [Color.cyan.opacity(scheme == .dark ? 0.14 : 0.10), .clear],
+                    center: .center,
+                    startRadius: 10,
+                    endRadius: 210
+                )
+                .frame(width: 420, height: 420)
+                .offset(x: pulse ? 120 : 60, y: pulse ? 140 : 190)
+                .animation(.easeInOut(duration: 8.5).repeatForever(autoreverses: true), value: pulse)
 
                 VStack(alignment: .leading, spacing: 26) {
                     Spacer().frame(height: 12)
@@ -204,10 +210,6 @@ struct UnlockView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("主密码").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                                 PeekFieldCore(placeholder: "输入主密码", text: $password)
-                                    .padding(.horizontal, 10).padding(.vertical, 8)
-                                    .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.9))
-                                    .textFieldStyle(.plain)
                                     .onSubmit {
                                         guard !password.isEmpty, !model.busy else { return }
                                         model.unlock(password: password)
@@ -384,13 +386,13 @@ struct SplitWorkspaceView: View {
                             .padding(.horizontal, 10)
                             .padding(.bottom, 2)
                         SidebarNavItem(title: "全部账号", icon: "rectangle.stack.fill", count: model.activeCount, active: model.collection == "全部账号", namespace: navSpace) {
-                            withAnimation(Theme.springSnappy) { model.collection = "全部账号"; model.refresh() }
+                            withAnimation(Theme.springSnappy) { model.collection = "全部账号" }
                         }
                         SidebarNavItem(title: "收藏", icon: "star.fill", iconColor: .orange, count: model.favoriteCount, active: model.collection == "收藏", namespace: navSpace) {
-                            withAnimation(Theme.springSnappy) { model.collection = "收藏"; model.refresh() }
+                            withAnimation(Theme.springSnappy) { model.collection = "收藏" }
                         }
                         SidebarNavItem(title: "回收站", icon: "trash.fill", count: model.trashCount, active: model.collection == "回收站", namespace: navSpace) {
-                            withAnimation(Theme.springSnappy) { model.collection = "回收站"; model.refresh() }
+                            withAnimation(Theme.springSnappy) { model.collection = "回收站" }
                         }
                     }
 
@@ -499,7 +501,7 @@ struct SplitWorkspaceView: View {
                             AccountRowView(
                                 entry: entry,
                                 isSelected: model.selected == entry.id,
-                                onSelect: { withAnimation(Theme.springSnappy) { model.selected = entry.id } },
+                                onSelect: { model.selected = entry.id },
                                 onDoubleClick: { if !entry.deleted { model.edit(entry) } },
                                 onCopyUser: { model.copy(entry.username) },
                                 onCopyPass: { model.perform { model.copy(try model.password(entry)) } }
@@ -559,7 +561,6 @@ struct SplitWorkspaceView: View {
             if let entry = model.current {
                 DetailView(entry: entry)
                     .id(entry.id)
-                    .transition(.opacity.combined(with: .offset(y: 4)))
             } else {
                 VStack(spacing: 14) {
                     ZStack {
@@ -576,7 +577,6 @@ struct SplitWorkspaceView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .animation(Theme.springSnappy, value: model.selected)
     }
 
     private func shortcutHint(_ key: String, _ label: String) -> some View {
@@ -729,18 +729,19 @@ struct AccountRowView: View {
             if isSelected {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(Theme.surface)
-                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.accent.opacity(0.45), lineWidth: 1.1))
-                    .shadow(color: Theme.accent.opacity(0.10), radius: 6, x: 0, y: 2)
+                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Theme.accent.opacity(0.55), lineWidth: 1.2))
             } else if hovered {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(Theme.surface.opacity(0.65))
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture(count: 2, perform: onDoubleClick)
-        .onTapGesture(count: 1, perform: onSelect)
-        .animation(.easeOut(duration: 0.14), value: hovered)
-        .animation(Theme.springSnappy, value: isSelected)
+        .onTapGesture {
+            onSelect()
+            if NSApp.currentEvent?.clickCount == 2 {
+                onDoubleClick()
+            }
+        }
         .onHover { hovered = $0 }
     }
 }
@@ -751,7 +752,7 @@ struct SiteIcon: View {
 
     var body: some View {
         Group {
-            if let data = entry.icon, let image = NSImage(data: data) {
+            if let data = entry.icon, let image = IconCache.image(for: entry.id, data: data) {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
@@ -792,7 +793,9 @@ struct DetailView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 8) {
                             Text(entry.title)
-                                .font(.system(size: 26, weight: .bold, design: .rounded))
+                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .textSelection(.enabled)
                             if entry.deleted {
                                 Text("已移入回收站")
@@ -922,7 +925,7 @@ struct DetailView: View {
                             if !entry.tags.isEmpty {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text("标签").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                                    HStack(spacing: 7) {
+                                    FlowLayout(spacing: 7) {
                                         ForEach(entry.tags.split(separator: ","), id: \.self) { piece in
                                             let tag = piece.trimmingCharacters(in: .whitespaces)
                                             if !tag.isEmpty {
@@ -1043,6 +1046,7 @@ struct DetailFieldRow: View {
                 Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Text(value.isEmpty ? "—" : value)
                     .font(.body)
+                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
             Spacer()
@@ -1064,8 +1068,8 @@ struct DetailFieldRow: View {
 struct FullTableView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Spacer().frame(height: 14)
+        VStack(alignment: .leading, spacing: 14) {
+            Spacer().frame(height: 30)
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("账号整理").font(.system(size: 24, weight: .bold, design: .rounded))

@@ -38,10 +38,10 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 public enum HTTP {
-    public static func request(_ request: URLRequest, limit: Int) async throws -> (Data, HTTPURLResponse) {
+    public static func request(_ request: URLRequest, limit: Int, timeout: TimeInterval = 20) async throws -> (Data, HTTPURLResponse) {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil; config.urlCache = nil; config.httpShouldSetCookies = false
-        config.timeoutIntervalForRequest = 20; config.timeoutIntervalForResource = 90
+        config.timeoutIntervalForRequest = timeout; config.timeoutIntervalForResource = max(timeout * 2, 30)
         let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         let (stream, response) = try await session.bytes(for: request)
@@ -50,6 +50,98 @@ public enum HTTP {
         var data = Data()
         for try await b in stream { guard data.count < limit else { throw VaultError.invalid("服务器响应超过大小限制。") }; data.append(b) }
         return (data, http)
+    }
+    public static func getWithSafeRedirects(_ url: URL, limit: Int, maxHops: Int = 4, accept: String = "*/*") async throws -> (Data, HTTPURLResponse, URL) {
+        var current = url
+        for _ in 0...maxHops {
+            try Site.publicHTTPS(current)
+            var req = URLRequest(url: current)
+            req.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+            req.setValue(accept, forHTTPHeaderField: "Accept")
+            let (data, res) = try await request(req, limit: limit, timeout: 10)
+            if [301, 302, 303, 307, 308].contains(res.statusCode),
+               let location = res.value(forHTTPHeaderField: "Location"),
+               let next = URL(string: location, relativeTo: current)?.absoluteURL {
+                current = next
+                continue
+            }
+            return (data, res, current)
+        }
+        throw VaultError.invalid("网站重定向次数过多。")
+    }
+}
+
+public enum IconDiscovery {
+    public struct Candidate: Equatable {
+        public let url: URL
+        public let priority: Int
+        public init(url: URL, priority: Int) { self.url = url; self.priority = priority }
+    }
+    public static func rootDomain(of host: String) -> String? {
+        let lower = host.lowercased()
+        let parts = lower.split(separator: ".").map(String.init)
+        guard parts.count >= 3 else { return nil }
+        let multiTLD = Set(["co.uk", "com.cn", "net.cn", "org.cn", "gov.cn", "com.hk", "com.tw", "co.jp", "com.au", "com.sg"])
+        let tail2 = parts.suffix(2).joined(separator: ".")
+        let keep = multiTLD.contains(tail2) ? 3 : 2
+        guard parts.count > keep else { return nil }
+        return parts.suffix(keep).joined(separator: ".")
+    }
+    public static func extractHTMLCandidates(html: String, base: URL) -> [URL] {
+        var items: [Candidate] = []
+        let linkPattern = try? NSRegularExpression(pattern: "<link\\b[^>]*>", options: .caseInsensitive)
+        let metaPattern = try? NSRegularExpression(pattern: "<meta\\b[^>]*>", options: .caseInsensitive)
+        func attr(_ name: String, in tag: String) -> String? {
+            guard let regex = try? NSRegularExpression(pattern: "\\b\(name)\\s*=\\s*(?:\"([^\"]+)\"|'([^']+)'|([^\\s\"'=<>`]+))", options: .caseInsensitive),
+                  let m = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)) else { return nil }
+            for idx in 1...3 {
+                if let r = Range(m.range(at: idx), in: tag) { return String(tag[r]) }
+            }
+            return nil
+        }
+        if let linkPattern {
+            for match in linkPattern.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+                guard let range = Range(match.range, in: html) else { continue }
+                let tag = String(html[range])
+                guard let rel = attr("rel", in: tag)?.lowercased(), rel.contains("icon"),
+                      let href = attr("href", in: tag),
+                      let url = URL(string: href, relativeTo: base)?.absoluteURL,
+                      url.scheme?.lowercased() == "https" else { continue }
+                let path = url.path.lowercased()
+                let isSVG = path.hasSuffix(".svg") || (attr("type", in: tag)?.lowercased().contains("svg") == true)
+                var priority = 50
+                if rel.contains("apple-touch-icon") { priority = 100 }
+                else if path.hasSuffix(".png") || path.hasSuffix(".webp") { priority = 80 }
+                else if path.hasSuffix(".ico") { priority = 65 }
+                if isSVG { priority = 10 } // macOS CGImageSource prefers raster icons
+                items.append(Candidate(url: url, priority: priority))
+            }
+        }
+        if let metaPattern {
+            for match in metaPattern.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+                guard let range = Range(match.range, in: html) else { continue }
+                let tag = String(html[range])
+                let prop = (attr("property", in: tag) ?? attr("name", in: tag) ?? "").lowercased()
+                guard prop == "og:image" || prop == "twitter:image",
+                      let content = attr("content", in: tag),
+                      let url = URL(string: content, relativeTo: base)?.absoluteURL,
+                      url.scheme?.lowercased() == "https" else { continue }
+                items.append(Candidate(url: url, priority: 25))
+            }
+        }
+        var seen = Set<String>()
+        return items.sorted { $0.priority > $1.priority }.map(\.url).filter { seen.insert($0.absoluteString).inserted }
+    }
+    public static func wellKnownCandidates(for origin: URL) -> [URL] {
+        ["apple-touch-icon.png", "apple-touch-icon-precomposed.png", "favicon.png", "favicon.ico"]
+            .map { origin.appendingPathComponent($0) }
+    }
+    public static func fallbackServiceCandidates(for host: String) -> [URL] {
+        guard let encoded = host.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return [] }
+        return [
+            URL(string: "https://icons.duckduckgo.com/ip3/\(encoded).ico"),
+            URL(string: "https://www.google.com/s2/favicons?domain=\(encoded)&sz=128")
+        ].compactMap { $0 }
     }
 }
 public struct DAVConfig: Codable {

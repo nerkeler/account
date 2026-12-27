@@ -6,6 +6,8 @@ struct SheetFrame<Content: View>: View {
     let title: String
     var icon: String = "lock.shield.fill"
     var subtitle: String? = nil
+    var width: CGFloat = 600
+    var idealHeight: CGFloat = 560
     @ViewBuilder let content: Content
     @Environment(\.dismiss) var dismiss
 
@@ -23,7 +25,10 @@ struct SheetFrame<Content: View>: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.title3.bold())
                     if let subtitle {
-                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer()
@@ -34,21 +39,33 @@ struct SheetFrame<Content: View>: View {
                 .buttonStyle(IconActionButtonStyle())
                 .keyboardShortcut(.cancelAction)
             }
-            .padding(.horizontal, 26)
-            .padding(.vertical, 18)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
             .background(Theme.surfaceSubtle)
 
             Divider()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) { content }
-                    .padding(26)
+                VStack(alignment: .leading, spacing: 16) { content }
+                    .padding(24)
             }
             .scrollIndicators(.automatic)
             .background(Theme.canvas)
         }
-        .frame(width: 580)
-        .frame(maxHeight: 680)
+        .frame(width: width, height: idealHeight)
+    }
+}
+
+private struct StyledInput: View {
+    var placeholder: String = ""
+    @Binding var text: String
+    var body: some View {
+        TextField(placeholder, text: $text)
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.9))
     }
 }
 
@@ -60,14 +77,14 @@ struct CreateView: View {
     var nameTaken: Bool { model.aliases.values.contains { $0.caseInsensitiveCompare(name.trimmingCharacters(in: .whitespaces)) == .orderedSame } }
 
     var body: some View {
-        SheetFrame(title: "新建独立密码库", icon: "plus.circle.fill", subtitle: "每个身份拥有独立加密文件与数据密钥") {
+        SheetFrame(title: "新建独立密码库", icon: "plus.circle.fill", subtitle: "每个身份拥有独立加密文件与数据密钥", idealHeight: 460) {
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Form {
-                        TextField("身份名称", text: $name)
-                        PeekSecureField(title: "主密码（至少 8 位，含字母和数字）", text: $password)
-                        PeekSecureField(title: "确认主密码", text: $confirm)
-                    }.textFieldStyle(.roundedBorder)
+                    LabeledField(title: "身份名称", hint: "例如：个人、工作") {
+                        StyledInput(placeholder: "输入身份名称", text: $name)
+                    }
+                    PeekSecureField(title: "主密码", hint: "至少 8 位，包含字母和数字", placeholder: "输入主密码", text: $password)
+                    PeekSecureField(title: "确认主密码", placeholder: "再次输入主密码", text: $confirm)
 
                     if !password.isEmpty {
                         StrengthMeterView(password: password)
@@ -107,62 +124,73 @@ struct EditView: View {
     init(entry: Entry?) { _item = State(initialValue: entry ?? Entry(title: "", username: "")) }
 
     var body: some View {
-        SheetFrame(title: model.editing == nil ? "新建账号" : "编辑账号", icon: model.editing == nil ? "plus.rectangle.fill" : "pencil.circle.fill", subtitle: "所有字段随密码库加密保存") {
+        SheetFrame(title: model.editing == nil ? "新建账号" : "编辑账号", icon: model.editing == nil ? "plus.rectangle.fill" : "pencil.circle.fill", subtitle: "所有字段随密码库加密保存", idealHeight: 650) {
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Form {
-                        TextField("网站名称", text: $item.title)
-                        TextField("账号", text: $item.username)
-                        LabeledContent("密码") {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(spacing: 8) {
-                                    PeekFieldCore(text: $password)
-                                    Button("随机生成") {
-                                        model.perform {
-                                            let generated = try Crypto.password()
-                                            withAnimation(Theme.springSnappy) { password = generated }
-                                        }
-                                    }
-                                    .buttonStyle(SecondaryPillButtonStyle(compact: true))
-                                }
-                                if !password.isEmpty { StrengthMeterView(password: password) }
-                            }
+                    HStack(spacing: 12) {
+                        LabeledField(title: "网站名称") {
+                            StyledInput(placeholder: "例如：GitHub", text: $item.title)
                         }
-                        TextField("官网", text: $item.url, prompt: Text("https://example.com"))
-                        TextField("标签", text: $item.tags, prompt: Text("用逗号分隔，例如：开发, 个人"))
-                    }.textFieldStyle(.roundedBorder)
-                }
-            }
+                        LabeledField(title: "账号") {
+                            StyledInput(placeholder: "邮箱 / 用户名 / 手机号", text: $item.username)
+                        }
+                    }
 
-            ElevatedCard(padding: 16) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 14) {
-                        SiteIcon(entry: item, size: 46)
-                        VStack(alignment: .leading, spacing: 6) {
+                    LabeledField(title: "密码") {
+                        VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
-                                Button(fetching ? "获取中…" : "获取官网图标") { fetchIcon() }
-                                    .buttonStyle(SecondaryPillButtonStyle(compact: true))
-                                    .disabled(fetching || Site.url(item.url) == nil)
-                                Button("本地图片…") { chooseIcon() }
-                                    .buttonStyle(SecondaryPillButtonStyle(compact: true))
-                                if item.icon != nil {
-                                    Button("移除") { withAnimation(Theme.springSnappy) { item.icon = nil } }
-                                        .buttonStyle(SecondaryPillButtonStyle(compact: true, destructive: true))
+                                PeekFieldCore(placeholder: "输入或随机生成密码", text: $password)
+                                Button("随机生成") {
+                                    model.perform {
+                                        let generated = try Crypto.password()
+                                        withAnimation(Theme.springSnappy) { password = generated }
+                                    }
                                 }
+                                .buttonStyle(SecondaryPillButtonStyle(compact: true))
                             }
-                            Text(message.isEmpty ? "仅点击获取时访问官网，不使用第三方图标服务。" : message)
-                                .font(.caption).foregroundStyle(.secondary)
+                            if !password.isEmpty { StrengthMeterView(password: password) }
+                        }
+                    }
+
+                    HStack(spacing: 12) {
+                        LabeledField(title: "官网地址") {
+                            StyledInput(placeholder: "https://example.com", text: $item.url)
+                        }
+                        LabeledField(title: "标签", hint: "逗号分隔") {
+                            StyledInput(placeholder: "开发, 个人", text: $item.tags)
                         }
                     }
                 }
             }
 
             ElevatedCard(padding: 16) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("备注").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                HStack(spacing: 14) {
+                    SiteIcon(entry: item, size: 48)
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack(spacing: 8) {
+                            Button(fetching ? "多路获取中…" : "获取官网图标") { fetchIcon() }
+                                .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                                .disabled(fetching || Site.url(item.url) == nil)
+                            Button("本地图片…") { chooseIcon() }
+                                .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                            if item.icon != nil {
+                                Button("移除") { withAnimation(Theme.springSnappy) { item.icon = nil } }
+                                    .buttonStyle(SecondaryPillButtonStyle(compact: true, destructive: true))
+                            }
+                        }
+                        Text(message.isEmpty ? "优先直连官网与 CDN 图标（支持重定向与根域名），受限时自动尝试公共图标回退。" : message)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+
+            ElevatedCard(padding: 16) {
+                LabeledField(title: "备注") {
                     TextEditor(text: $item.note)
                         .font(.body)
-                        .frame(height: 88)
+                        .frame(height: 80)
                         .padding(6)
                         .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.8))
@@ -197,7 +225,8 @@ struct EditView: View {
             item.icon = try normalize(Data(contentsOf: url))
         }
     }
-    func normalize(_ data: Data) throws -> Data {
+
+    nonisolated func normalize(_ data: Data) throws -> Data {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = props[kCGImagePropertyPixelWidth] as? Int,
@@ -209,39 +238,85 @@ struct EditView: View {
         }
         return png
     }
+
     func fetchIcon() {
         guard let site = Site.url(item.url), var components = URLComponents(url: site, resolvingAgainstBaseURL: false) else { return }
-        components.path = "/"; components.query = nil; components.fragment = nil
-        guard let origin = components.url else { return }
+        components.scheme = "https"; components.path = "/"; components.query = nil; components.fragment = nil
+        guard let origin = components.url, let host = origin.host else { return }
         fetching = true
+        message = "正在尝试直连官网获取图标…"
+        iconTask?.cancel()
         iconTask = Task {
             defer { fetching = false }
             do {
                 try await Task.detached { try Site.publicHTTPS(origin) }.value
-                var candidates = [origin.appendingPathComponent("favicon.ico")]
-                let (html, response) = try await HTTP.request(URLRequest(url: origin), limit: 512 * 1024)
-                if response.statusCode == 200, let text = String(data: html, encoding: .utf8) {
-                    let regex = try NSRegularExpression(pattern: "<link\\b[^>]*>", options: .caseInsensitive)
-                    for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-                        guard let range = Range(match.range, in: text) else { continue }; let tag = String(text[range])
-                        guard tag.range(of: "rel\\s*=\\s*[\"'][^\"']*icon", options: [.regularExpression, .caseInsensitive]) != nil else { continue }
-                        let attr = try NSRegularExpression(pattern: "href\\s*=\\s*[\"']([^\"']+)[\"']", options: .caseInsensitive)
-                        if let m = attr.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)),
-                           let r = Range(m.range(at: 1), in: tag),
-                           let url = URL(string: String(tag[r]), relativeTo: origin)?.absoluteURL,
-                           url.host == origin.host { candidates.insert(url, at: 0) }
-                    }
+
+                func tryDownload(_ url: URL) async -> Data? {
+                    guard !Task.isCancelled else { return nil }
+                    do {
+                        let (data, res, _) = try await Task.detached {
+                            try await HTTP.getWithSafeRedirects(url, limit: 2 * 1024 * 1024, accept: "image/png,image/webp,image/x-icon,image/*;q=0.8,*/*;q=0.5")
+                        }.value
+                        guard res.statusCode == 200, !data.isEmpty else { return nil }
+                        return try normalize(data)
+                    } catch { return nil }
                 }
-                for url in candidates.prefix(4) {
+
+                // 策略 1：跟随安全 HTTPS 重定向抓取首页 HTML 并提取高优先级图标（含 apple-touch-icon、CDN icon、og:image）
+                var directCandidates: [URL] = []
+                var resolvedOrigin = origin
+                if let (htmlData, res, finalURL) = try? await Task.detached(operation: {
+                    try await HTTP.getWithSafeRedirects(origin, limit: 768 * 1024, accept: "text/html,application/xhtml+xml,*/*;q=0.8")
+                }).value, res.statusCode == 200 {
+                    var finalComp = URLComponents(url: finalURL, resolvingAgainstBaseURL: false)
+                    finalComp?.path = "/"; finalComp?.query = nil; finalComp?.fragment = nil
+                    if let resolved = finalComp?.url { resolvedOrigin = resolved }
+                    let html = String(data: htmlData, encoding: .utf8) ?? String(decoding: htmlData, as: UTF8.self)
+                    directCandidates.append(contentsOf: IconDiscovery.extractHTMLCandidates(html: html, base: finalURL))
+                }
+
+                // 策略 2：常见标准图标路径（解析后域名 + 原域名）
+                directCandidates.append(contentsOf: IconDiscovery.wellKnownCandidates(for: resolvedOrigin))
+                if resolvedOrigin.host != origin.host {
+                    directCandidates.append(contentsOf: IconDiscovery.wellKnownCandidates(for: origin))
+                }
+
+                // 策略 3：子域名回退至主域名（例如 login.example.com -> example.com）
+                if let root = IconDiscovery.rootDomain(of: host), let rootOrigin = URL(string: "https://\(root)/") {
+                    directCandidates.append(contentsOf: IconDiscovery.wellKnownCandidates(for: rootOrigin))
+                }
+
+                var seen = Set<String>()
+                let uniqueDirect = directCandidates.filter { seen.insert($0.absoluteString).inserted }
+                for candidate in uniqueDirect.prefix(10) {
                     try Task.checkCancellation()
-                    try await Task.detached { try Site.publicHTTPS(url) }.value
-                    let (data, res) = try await HTTP.request(URLRequest(url: url), limit: 2 * 1024 * 1024)
-                    if res.statusCode == 200, let png = try? normalize(data) {
-                        item.icon = png; message = "图标已获取，保存账号后加密存储。"; return
+                    if let png = await tryDownload(candidate) {
+                        item.icon = png
+                        message = "已从官网直连获取图标，保存账号后加密存储。"
+                        return
                     }
                 }
-                message = "没有找到可用图标，可选择本地图片。"
-            } catch { if Task.isCancelled { return }; message = error.localizedDescription }
+
+                // 策略 4：公共图标回退服务（当目标站点启用防爬虫或仅提供 SVG 时）
+                message = "官网直连未命中，正在尝试公共图标回退…"
+                var hostsToTry = [resolvedOrigin.host ?? host]
+                if let root = IconDiscovery.rootDomain(of: host), !hostsToTry.contains(root) { hostsToTry.append(root) }
+                for h in hostsToTry {
+                    for fallbackURL in IconDiscovery.fallbackServiceCandidates(for: h) {
+                        try Task.checkCancellation()
+                        if let png = await tryDownload(fallbackURL) {
+                            item.icon = png
+                            message = "官网直连受限，已通过公共图标回退获取；保存后加密存储。"
+                            return
+                        }
+                    }
+                }
+
+                message = "所有方式均未获取到可用图标，可点击「本地图片…」手动选择。"
+            } catch {
+                if Task.isCancelled { return }
+                message = error.localizedDescription
+            }
         }
     }
 }
@@ -256,18 +331,18 @@ struct GeneratorView: View {
     @State var symbols = true
 
     var body: some View {
-        SheetFrame(title: "密码生成器", icon: "wand.and.stars", subtitle: "系统安全随机源 · 排除易混淆字符") {
-            ElevatedCard(padding: 20) {
+        SheetFrame(title: "密码生成器", icon: "wand.and.stars", subtitle: "系统安全随机源 · 排除易混淆字符", idealHeight: 430) {
+            ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(value)
-                        .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 18, weight: .semibold, design: .monospaced))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.center)
                         .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, minHeight: 68, alignment: .center)
+                        .frame(maxWidth: .infinity, minHeight: 64, alignment: .center)
                         .padding(14)
                         .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.9))
-                        .contentTransition(.opacity)
-                        .animation(.easeInOut(duration: 0.15), value: value)
 
                     if !value.isEmpty { StrengthMeterView(password: value) }
                 }
@@ -323,7 +398,7 @@ struct ImportView: View {
     @EnvironmentObject var model: AppModel
     @State var skip = true
     var body: some View {
-        SheetFrame(title: "导入预览", icon: "square.and.arrow.down.fill", subtitle: "准备导入 \(model.imports.rows.count) 条账号到「\(model.vault?.name ?? "")」") {
+        SheetFrame(title: "导入预览", icon: "square.and.arrow.down.fill", subtitle: "准备导入 \(model.imports.rows.count) 条账号到「\(model.vault?.name ?? "")」", idealHeight: 500) {
             Table(model.imports.rows) {
                 TableColumn("网站") { Text($0.entry.title) }
                 TableColumn("账号") { Text($0.entry.username) }
@@ -339,6 +414,7 @@ struct ImportView: View {
                     ScrollView {
                         Text(model.imports.warnings.joined(separator: "\n"))
                             .font(.caption).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
                     }.frame(maxHeight: 70)
                 }
             }
@@ -360,27 +436,31 @@ struct LegacyView: View {
     @State var format = Legacy.Format.python
 
     var body: some View {
-        SheetFrame(title: "迁移旧版数据库", icon: "tray.and.arrow.down.fill", subtitle: "只读打开旧文件，不会修改原数据库") {
+        SheetFrame(title: "迁移旧版数据库", icon: "tray.and.arrow.down.fill", subtitle: "只读打开旧文件，不会修改原数据库", idealHeight: 385) {
             ElevatedCard(padding: 18) {
-                VStack(alignment: .leading, spacing: 14) {
-                    Picker("旧版格式", selection: $format) {
-                        ForEach(Legacy.Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.segmented)
-
-                    HStack(spacing: 10) {
-                        Button("选择数据库 (account.db)…") {
-                            let p = NSOpenPanel(); if p.runModal() == .OK { database = p.url }
-                        }.buttonStyle(SecondaryPillButtonStyle(compact: true))
-                        Text(database?.lastPathComponent ?? "尚未选择")
-                            .font(.callout).foregroundStyle(database == nil ? .secondary : .primary)
-                            .lineLimit(1)
+                VStack(alignment: .leading, spacing: 16) {
+                    LabeledField(title: "旧版格式") {
+                        Picker("旧版格式", selection: $format) {
+                            ForEach(Legacy.Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.segmented).labelsHidden()
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("旧版密钥 (aesKey)").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    LabeledField(title: "旧版数据库文件", hint: "account.db") {
+                        HStack(spacing: 10) {
+                            Button("选择数据库…") {
+                                let p = NSOpenPanel(); if p.runModal() == .OK { database = p.url }
+                            }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                            Text(database?.lastPathComponent ?? "尚未选择")
+                                .font(.callout)
+                                .foregroundStyle(database == nil ? .secondary : .primary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+
+                    LabeledField(title: "旧版密钥", hint: "aesKey") {
                         HStack(spacing: 8) {
                             PeekFieldCore(placeholder: "粘贴或从文件读取旧版密钥", text: $key)
-                                .textFieldStyle(.roundedBorder)
                             Button("从文件读取…") {
                                 let p = NSOpenPanel()
                                 if p.runModal() == .OK, let url = p.url {
@@ -422,16 +502,15 @@ struct ChangePasswordView: View {
     @State var confirm = ""
 
     var body: some View {
-        SheetFrame(title: "修改主密码", icon: "key.viewfinder", subtitle: "重新封装数据密钥，历史备份不受影响") {
+        SheetFrame(title: "修改主密码", icon: "key.viewfinder", subtitle: "重新封装数据密钥，历史备份不受影响", idealHeight: 490) {
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Form {
-                        PeekSecureField(title: "当前主密码", text: $old)
-                        PeekSecureField(title: "新主密码（至少 8 位，含字母和数字）", text: $new)
-                        PeekSecureField(title: "确认新主密码", text: $confirm)
-                    }.textFieldStyle(.roundedBorder)
+                    PeekSecureField(title: "当前主密码", placeholder: "输入当前主密码", text: $old)
+                    PeekSecureField(title: "新主密码", hint: "至少 8 位，包含字母和数字", placeholder: "输入新主密码", text: $new)
+                    PeekSecureField(title: "确认新主密码", placeholder: "再次输入新主密码", text: $confirm)
                     if !new.isEmpty { StrengthMeterView(password: new) }
                     Toggle("同时轮换底层数据密钥（更彻底，轮换后需重新启用 Touch ID）", isOn: $rotate)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack {
@@ -461,13 +540,21 @@ struct SettingsView: View {
     @State var health = ""
 
     var body: some View {
-        SheetFrame(title: "设置", icon: "slider.horizontal.3", subtitle: "自动锁定、剪贴板保护与离线工具") {
+        SheetFrame(title: "设置", icon: "slider.horizontal.3", subtitle: "自动锁定、剪贴板保护与离线工具", idealHeight: 575) {
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 14) {
                     Label("安全与自动锁定", systemImage: "lock.shield.fill").font(.headline)
-                    Form {
-                        Picker("闲置自动锁定", selection: $model.lockMinutes) { Text("1 分钟").tag(1); Text("5 分钟").tag(5); Text("15 分钟").tag(15) }
-                        Picker("剪贴板自动清理", selection: $model.clipboardSeconds) { Text("15 秒").tag(15); Text("30 秒").tag(30); Text("60 秒").tag(60) }
+                    HStack(spacing: 16) {
+                        LabeledField(title: "闲置自动锁定") {
+                            Picker("闲置自动锁定", selection: $model.lockMinutes) {
+                                Text("1 分钟").tag(1); Text("5 分钟").tag(5); Text("15 分钟").tag(15)
+                            }.labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        LabeledField(title: "剪贴板自动清理") {
+                            Picker("剪贴板自动清理", selection: $model.clipboardSeconds) {
+                                Text("15 秒").tag(15); Text("30 秒").tag(30); Text("60 秒").tag(60)
+                            }.labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                     HStack(spacing: 8) {
                         Button("修改主密码…") { model.sheet = .changePassword }.buttonStyle(SecondaryPillButtonStyle(compact: true))
@@ -488,6 +575,7 @@ struct SettingsView: View {
                         .toggleStyle(.switch)
                     Text("全局快捷键 ⌃⌥Space 唤起快速查找，桌面模拟输入需授权系统辅助功能。")
                         .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -506,7 +594,10 @@ struct SettingsView: View {
                         }.buttonStyle(SecondaryPillButtonStyle(compact: true))
                         Button("导出明文 CSV…") { model.exportCSV() }.buttonStyle(SecondaryPillButtonStyle(compact: true))
                     }
-                    if !health.isEmpty { Text(health).font(.caption).foregroundStyle(Theme.accent) }
+                    if !health.isEmpty {
+                        Text(health).font(.caption).foregroundStyle(Theme.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }.onDisappear { model.savePreferences() }
@@ -520,8 +611,14 @@ struct QuickView: View {
     @Environment(\.dismiss) var dismiss
 
     private var results: [Entry] {
-        model.entries.filter { e in
-            !e.deleted && (search.isEmpty || [e.title, e.username, e.url, e.tags, e.note].contains { $0.localizedCaseInsensitiveContains(search) })
+        let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        return model.entries.filter { e in
+            !e.deleted && (q.isEmpty ||
+                e.title.localizedCaseInsensitiveContains(q) ||
+                e.username.localizedCaseInsensitiveContains(q) ||
+                e.url.localizedCaseInsensitiveContains(q) ||
+                e.tags.localizedCaseInsensitiveContains(q) ||
+                e.note.localizedCaseInsensitiveContains(q))
         }
     }
 

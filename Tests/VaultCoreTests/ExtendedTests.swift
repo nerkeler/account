@@ -60,6 +60,18 @@ extension VaultTests {
         config.endpoint = "https://example.com"; config.folder = "../x"; XCTAssertThrowsError(try config.directory())
         XCTAssertThrowsError(try Site.publicHTTPS(URL(string:"https://127.0.0.1")!))
         XCTAssertThrowsError(try Site.publicHTTPS(URL(string:"https://[::1]")!))
+        XCTAssertEqual(IconDiscovery.rootDomain(of: "login.accounts.example.com"), "example.com")
+        XCTAssertEqual(IconDiscovery.rootDomain(of: "auth.service.example.com.cn"), "example.com.cn")
+        XCTAssertTrue(IconDiscovery.rootDomain(of: "example.com") == nil)
+        let base = URL(string: "https://github.com/")!
+        let html = """
+        <link rel="icon" type="image/svg+xml" href="https://github.githubassets.com/favicons/favicon.svg">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        <link rel="shortcut icon" href="https://cdn.example.com/fav.png">
+        """
+        let extracted = IconDiscovery.extractHTMLCandidates(html: html, base: base)
+        XCTAssertEqual(extracted.first?.absoluteString, "https://github.com/apple-touch-icon.png")
+        XCTAssertEqual(extracted.count, 3)
     }
     func testLegacyPythonAndSwift() throws {
         let key = "fixture-key-not-real"

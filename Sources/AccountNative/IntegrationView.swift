@@ -64,7 +64,7 @@ struct IntegrationView: View {
     @State private var message = ""
     @State private var selectedBrowser = "Chrome"
     var body: some View {
-        SheetFrame(title: "连接与权限", icon: "puzzlepiece.extension.fill", subtitle: "Touch ID、系统辅助功能与 Chrome / Edge 扩展") {
+        SheetFrame(title: "连接与权限", icon: "puzzlepiece.extension.fill", subtitle: "Touch ID、系统辅助功能与 Chrome / Edge 扩展", idealHeight: 620) {
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -76,8 +76,8 @@ struct IntegrationView: View {
                             .background((touchEnabled ? Theme.accent : Color.secondary).opacity(0.14), in: Capsule())
                             .foregroundStyle(touchEnabled ? Theme.accent : .secondary)
                     }
-                    Text(biometric).font(.caption).foregroundStyle(.secondary)
-                    Text("先用主密码解锁，再启用并验证指纹；成功后锁定一次，用 Touch ID 重新打开。").font(.callout).foregroundStyle(.secondary)
+                    Text(biometric).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text("先用主密码解锁，再启用并验证指纹；成功后锁定一次，用 Touch ID 重新打开。").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Button("启用并验证 Touch ID") {
                         model.enableTouchID { message = "Touch ID 已启用并验证。请锁定一次，再用指纹解锁测试。" }
                     }
@@ -97,7 +97,7 @@ struct IntegrationView: View {
                             .background((trusted ? Theme.accent : Color.orange).opacity(0.14), in: Capsule())
                             .foregroundStyle(trusted ? Theme.accent : .orange)
                     }
-                    Text("在目标 App 的账号框中按 ⌃⌥Space，选择账号后填充。下一栏必须能识别为安全密码框，不自动提交。").font(.callout).foregroundStyle(.secondary)
+                    Text("在目标 App 的账号框中按 ⌃⌥Space，选择账号后填充。下一栏必须能识别为安全密码框，不自动提交。").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
                         Button("打开辅助功能设置") { IntegrationSetup.accessibilitySettings() }.buttonStyle(SecondaryPillButtonStyle(compact: true))
                         Button("刷新状态", action: refresh).buttonStyle(SecondaryPillButtonStyle(compact: true))
@@ -108,8 +108,8 @@ struct IntegrationView: View {
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Chrome / Edge 浏览器扩展", systemImage: "puzzlepiece.extension").font(.headline)
-                    Text("Chrome 与 Edge 共用同一扩展。分别配置本机通信后，在浏览器开启开发者模式并加载扩展文件夹。").font(.callout).foregroundStyle(.secondary)
-                    Picker("浏览器", selection: $selectedBrowser) { ForEach(IntegrationSetup.browsers, id: \.self) { Text($0).tag($0) } }.pickerStyle(.segmented)
+                    Text("Chrome 与 Edge 共用同一扩展。分别配置本机通信后，在浏览器开启开发者模式并加载扩展文件夹。").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Picker("浏览器", selection: $selectedBrowser) { ForEach(IntegrationSetup.browsers, id: \.self) { Text($0).tag($0) } }.pickerStyle(.segmented).labelsHidden()
                     HStack(spacing: 8) {
                         Button("配置并显示扩展文件夹") {
                             model.perform {
@@ -129,7 +129,7 @@ struct IntegrationView: View {
                 }
             }
 
-            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(Theme.accent).textSelection(.enabled) }
+            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(Theme.accent).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
         }
         .onAppear(perform: refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
