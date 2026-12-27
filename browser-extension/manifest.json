@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Account Native · 本机填充",
+  "version": "1.0.0",
+  "description": "用户点击后，从本机解锁的 Account Native 获取一条匹配的凭据。",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Account Native"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7cwwWGAvRYJEn6lxN6zPdRKBC4XhGCO0eEL9y+7JrGnSBqigklIL/Y9AFP3DDIo4bK70DjLwfacoCbaa9DtAbYmyntVQgbqh+LDB2Kk+WUZp9lMDyBpvOw1LssXhBgrogNwvry2QR0ND6MLHZu3dahxRs5aDFoU54hu4A1i+hMBTUaZYCWWasmH8ZsLlBO0AHwUc8jqKwzev6tF49rvr4hOGGsWlVMv7B64NaIFxmnQ8ZqawX4kHxRXdFUbt5ISmU3HPk3QE5I2SIoj0JW1eNtgF+igL6iFeWIfI1iQBRqN0SZrdjq3o5JUs7jawepMBPffigb+LzSxXri7mlicdFwIDAQAB"
+}

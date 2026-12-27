@@ -1,0 +1,13 @@
+.build/
+dist/
+.DS_Store
+*.xcuserstate
+scripts/__pycache__/
+*.pyc
+legacy-data/
+*.db
+*.accountvault
+*.accountbackup
+aesKey
+.claude/
+.workbuddy/

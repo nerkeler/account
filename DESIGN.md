@@ -1,0 +1,2 @@
+# Account Native design
+Approved native Mac operating interface: sidebar for identities and collections, compact list/table, readable detail inspector. System typography and SF Symbols. Muted jade accent, semantic system surfaces, dark/light support. Passwords use monospaced text only when revealed. Account organization and manual ordering are primary. Empty/error/loading/locked states must be explicit. No marketing dashboard, decorative graphs, web fonts, remote UI assets, or UI-only permission claims.
