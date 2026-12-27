@@ -53,13 +53,13 @@ struct RootView: View {
         ZStack {
             if model.unlocked {
                 WorkspaceView()
-                    .transition(.opacity.combined(with: .scale(scale: 0.985)))
+                    .transition(.opacity)
             } else {
                 UnlockView()
-                    .transition(.opacity.combined(with: .scale(scale: 1.015)))
+                    .transition(.opacity)
             }
         }
-        .animation(Theme.springSmooth, value: model.unlocked)
+        .animation(.easeInOut(duration: 0.22), value: model.unlocked)
         .overlay(alignment: .bottom) {
             if let toast = model.toast {
                 FloatingToast(message: toast)
@@ -157,7 +157,7 @@ struct UnlockView: View {
 
                     VStack(alignment: .leading, spacing: 14) {
                         Text("账号井然有序，\n隐私留在本机。")
-                            .font(.system(size: 38, weight: .bold, design: .rounded))
+                            .font(.system(size: 36, weight: .bold))
                             .lineSpacing(8)
                         Text("把个人与工作身份放进独立加密密码库，按自己的顺序整理。只有在你主动获取图标或手动备份时才连接网络。")
                             .font(.body)
@@ -187,7 +187,7 @@ struct UnlockView: View {
                 Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(model.files.isEmpty ? "建立你的第一个密码库" : "欢迎回来")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(.system(size: 28, weight: .bold))
                     Text("每个身份独立加密，主密码仅在本地验证。")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -591,7 +591,7 @@ struct SplitWorkspaceView: View {
         HStack(spacing: 4) {
             Text(key)
                 .font(.caption2.weight(.semibold).monospaced())
-                .padding(.horizontal, 5).padding(.vertical, 1.5)
+                .padding(.horizontal, 5).padding(.vertical, 2)
                 .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 4))
             Text(label)
         }
@@ -617,7 +617,7 @@ struct SidebarNavItem: View {
                     .frame(width: 18)
                 Text(title)
                     .font(.callout.weight(active ? .semibold : .regular))
-                    .foregroundStyle(active ? Color.primary : Color.primary.opacity(0.85))
+                    .foregroundStyle(Color.primary)
                 Spacer()
                 if count > 0 {
                     Text("\(count)")
@@ -629,12 +629,12 @@ struct SidebarNavItem: View {
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 7.5)
+            .padding(.vertical, 8)
             .background {
                 if active {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
                         .fill(Theme.surface)
-                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.8))
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
                         .shadow(color: Color.black.opacity(0.06), radius: 4, x: 0, y: 1)
                         .matchedGeometryEffect(id: "sidebar-pill", in: namespace)
                 } else if hovered {
@@ -801,7 +801,7 @@ struct DetailView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 8) {
                             Text(entry.title)
-                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                                .font(.system(size: 24, weight: .bold))
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .textSelection(.enabled)
@@ -1080,7 +1080,7 @@ struct FullTableView: View {
             Spacer().frame(height: 30)
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("账号整理").font(.system(size: 24, weight: .bold, design: .rounded))
+                    Text("账号整理").font(.system(size: 24, weight: .bold))
                     Text("\(model.vault?.name ?? "") · \(model.filtered.count) 条 · 按你的顺序排列")
                         .font(.callout).foregroundStyle(.secondary)
                 }

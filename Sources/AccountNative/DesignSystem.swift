@@ -91,7 +91,11 @@ struct ElevatedCard<Content: View>: View {
         }
         .padding(padding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(Theme.surface)
+                .shadow(color: Color.black.opacity(scheme == .dark ? 0.24 : 0.05), radius: 10, x: 0, y: 3)
+        }
         .overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .strokeBorder(
@@ -103,10 +107,9 @@ struct ElevatedCard<Content: View>: View {
                         startPoint: .top,
                         endPoint: .bottom
                     ),
-                    lineWidth: 0.8
+                    lineWidth: 1
                 )
         )
-        .shadow(color: Color.black.opacity(scheme == .dark ? 0.24 : 0.05), radius: 10, x: 0, y: 3)
     }
 }
 
@@ -123,21 +126,23 @@ struct PrimaryPillButtonStyle: ButtonStyle {
             .padding(.horizontal, compact ? 14 : 18)
             .padding(.vertical, compact ? 7 : 10)
             .frame(maxWidth: fullWidth ? .infinity : nil)
-            .background(
-                LinearGradient(
-                    colors: [Theme.accent, Theme.accentDeep],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .opacity(isEnabled ? (hovered ? 1.0 : 0.94) : 0.42),
-                in: RoundedRectangle(cornerRadius: compact ? 9 : 10, style: .continuous)
-            )
+            .background {
+                RoundedRectangle(cornerRadius: compact ? 9 : 10, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Theme.accent, Theme.accentDeep],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .opacity(isEnabled ? (hovered ? 1.0 : 0.94) : 0.42)
+                    )
+                    .shadow(color: Theme.accent.opacity(isEnabled ? (hovered ? 0.32 : 0.20) : 0), radius: hovered ? 10 : 6, x: 0, y: 3)
+            }
             .overlay(
                 RoundedRectangle(cornerRadius: compact ? 9 : 10, style: .continuous)
-                    .strokeBorder(Color.white.opacity(isEnabled ? 0.22 : 0.08), lineWidth: 0.8)
+                    .strokeBorder(Color.white.opacity(isEnabled ? 0.22 : 0.08), lineWidth: 1)
             )
-            .shadow(color: Theme.accent.opacity(isEnabled ? (hovered ? 0.34 : 0.22) : 0), radius: hovered ? 10 : 6, x: 0, y: 3)
-            .scaleEffect(configuration.isPressed ? 0.975 : 1.0)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
             .animation(Theme.springSnappy, value: configuration.isPressed)
             .animation(.easeOut(duration: 0.16), value: hovered)
             .onHover { hovered = $0 }
@@ -229,12 +234,15 @@ struct ModernSearchField: View {
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 8)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Theme.surface)
+                .shadow(color: isFocused ? Theme.accent.opacity(0.14) : Color.clear, radius: 6, x: 0, y: 2)
+        }
         .overlay(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isFocused ? Theme.accent.opacity(0.65) : Theme.border, lineWidth: isFocused ? 1.4 : 0.9)
+                .strokeBorder(isFocused ? Theme.accent.opacity(0.65) : Theme.border, lineWidth: isFocused ? 1.5 : 1)
         )
-        .shadow(color: isFocused ? Theme.accent.opacity(0.14) : Color.clear, radius: 6, x: 0, y: 2)
         .animation(.easeOut(duration: 0.16), value: isFocused)
     }
 }
@@ -275,9 +283,12 @@ struct FloatingToast: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.28), lineWidth: 0.9))
-        .shadow(color: Color.black.opacity(0.16), radius: 14, x: 0, y: 6)
+        .background {
+            Capsule()
+                .fill(.ultraThinMaterial)
+                .shadow(color: Color.black.opacity(0.16), radius: 14, x: 0, y: 6)
+        }
+        .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.28), lineWidth: 1))
     }
 }
 
